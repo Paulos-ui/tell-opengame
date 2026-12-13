@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="TELL — a fighting game whose opponent studies your habits and counters them." />
+    <title>TELL</title>
+  </head>
+  <body>
+    <canvas id="stage" aria-label="Game view"></canvas>
+
+    <div id="hud" class="hidden" aria-hidden="true">
+      <div class="vital left">
+        <div class="vital-name"><span id="name0">Subject</span> <span class="num" id="obs-count"></span></div>
+        <div class="ruler"><div class="ruler-fill" id="hp0"></div><div class="ruler-ticks"></div></div>
+        <div class="frames" id="wins0"></div>
+      </div>
+      <div class="centre">
+        <svg id="watch" viewBox="0 0 100 100" width="76" height="76">
+          <circle cx="50" cy="50" r="44" class="dial" />
+          <g id="watch-ticks"></g>
+          <line id="watch-hand" x1="50" y1="50" x2="50" y2="12" class="hand" />
+          <circle cx="50" cy="50" r="3" class="pin" />
+          <text x="50" y="72" id="watch-num" class="watch-num">60</text>
+        </svg>
+        <div class="read">
+          <svg viewBox="0 0 120 64" width="132" height="70">
+            <path d="M10 58 A50 50 0 0 1 110 58" class="gauge-arc" />
+            <path id="gauge-red" d="M10 58 A50 50 0 0 1 110 58" class="gauge-red" />
+            <g id="gauge-ticks"></g>
+            <line id="gauge-needle" x1="60" y1="58" x2="60" y2="16" class="needle" />
+            <circle cx="60" cy="58" r="3.5" class="pin" />
+          </svg>
+          <div class="read-label">Predictability <span id="read-pct" class="num">—</span></div>
+        </div>
+      </div>
+      <div class="vital right">
+        <div class="vital-name" id="name1">The Examiner</div>
+        <div class="ruler"><div class="ruler-fill" id="hp1"></div><div class="ruler-ticks"></div></div>
+        <div class="frames" id="wins1"></div>
+      </div>
+    </div>
+
+    <div id="banner" class="hidden"></div>
+    <div id="stamp" class="hidden">Observed</div>
+    <div id="caption" aria-live="polite"></div>
+    <div id="hint" class="hidden"></div>
+
+    <section id="title" class="screen">
+      <div class="title-plate">
+        <div class="plate-no">Plate <span class="num" id="plate-no"></span> &nbsp;·&nbsp; Motion studies of subjects in combat</div>
+        <h1 class="wordmark">Tell</h1>
+        <p class="subtitle">every habit is a confession</p>
+        <button id="btn-start" class="press" type="button">Press <kbd>Enter</kbd> or click to begin</button>
+      </div>
+      <div class="nameplate" aria-live="polite">
+        <div class="np-no num" id="np-no"></div>
+        <div class="np-name" id="np-name"></div>
+        <div class="np-epithet" id="np-epithet"></div>
+      </div>
+    </section>
+
+    <section id="menu" class="screen hidden">
+      <div class="panel">
+        <div class="eyebrow">The laboratory · choose an examination</div>
+        <h2 class="wordmark small">Tell</h2>
+        <nav class="modes" aria-label="Game modes">
+          <button class="mode" data-nav data-go="random" type="button"><span class="mode-no">I</span><span class="mode-name">Random match</span><span class="mode-desc">Choose your subject and face anyone in the catalogue.</span></button>
+          <button class="mode" data-nav data-go="ladder" type="button"><span class="mode-no">II</span><span class="mode-name">The Ladder</span><span class="mode-desc" id="menu-ladder-desc"></span></button>
+          <button class="mode" data-nav data-go="versus" type="button"><span class="mode-no">III</span><span class="mode-name">Versus</span><span class="mode-desc">One against one with a friend: same keyboard, or online by code.</span></button>
+          <button class="mode" data-nav data-go="global" type="button"><span class="mode-no">IV</span><span class="mode-name">Global Championship</span><span class="mode-desc">Today's examination, identical for every player on Earth.</span></button>
+          <button class="mode" data-nav data-go="settings" type="button"><span class="mode-no">V</span><span class="mode-name">Settings</span><span class="mode-desc">Picture quality, sound, voice and controls.</span></button>
+        </nav>
+        <div class="profile-line" id="menu-profile"></div>
+        <p class="foot"><a class="link" href="about.html">How the Examiner reads you →</a> &nbsp; <kbd>Esc</kbd> back</p>
+      </div>
+    </section>
+
+    <section id="select" class="screen hidden">
+      <div class="panel wide">
+        <div class="eyebrow" id="select-step">Choose your subject</div>
+        <div class="roster" id="roster" role="listbox" aria-label="Subjects"></div>
+        <div class="dossier">
+          <div class="dos-head"><span class="num" id="dos-no"></span><span class="dos-lock" id="dos-lock"></span></div>
+          <h2 id="dos-name"></h2>
+          <div class="dos-epithet" id="dos-epithet"></div>
+          <p class="dos-bio" id="dos-bio"></p>
+          <div class="dos-bars" id="dos-bars"></div>
+          <p class="dos-ability"><span>Ability</span> <span id="dos-ability"></span></p>
+        </div>
+        <div class="menu">
+          <button id="btn-select-ok" class="btn primary" data-nav type="button">Choose this subject <kbd>Enter</kbd></button>
+          <button class="btn" data-nav data-go="back" type="button">Back <kbd>Esc</kbd></button>
+        </div>
+      </div>
+    </section>
+
+    <section id="ladder" class="screen hidden">
+      <div class="panel">
+        <div class="eyebrow">The Ladder · eight rungs</div>
+        <h2>Climb, or fall to the bottom</h2>
+        <ol class="ladder" id="ladder-list"></ol>
+        <p class="note" id="ladder-note"></p>
+        <div class="menu">
+          <button id="btn-ladder-go" class="btn primary" data-nav type="button"></button>
+          <button class="btn" data-nav data-go="back" type="button">Back <kbd>Esc</kbd></button>
+        </div>
+      </div>
+    </section>
+
+    <section id="versus" class="screen hidden">
+      <div class="panel">
+        <div class="eyebrow">Versus · one against one</div>
+        <h2>Two subjects, no Examiner</h2>
+        <nav class="modes">
+          <button class="mode" data-nav data-go="versus-local" type="button"><span class="mode-no">I</span><span class="mode-name">Same keyboard</span><span class="mode-desc">Player one on the left hand (A D S, F G H, W, Q), player two on the right (arrows, , . /, R-Shift).</span></button>
+          <button class="mode" data-nav data-go="versus-host" type="button" id="btn-host"><span class="mode-no">II</span><span class="mode-name">Host online</span><span class="mode-desc">Get a six-letter code and send it to a friend anywhere.</span></button>
+          <button class="mode" data-nav data-go="versus-join" type="button" id="btn-join"><span class="mode-no">III</span><span class="mode-name">Join online</span><span class="mode-desc">Type the code your friend sent you.</span></button>
+        </nav>
+        <div class="menu"><button class="btn" data-nav data-go="back" type="button">Back <kbd>Esc</kbd></button></div>
+      </div>
+    </section>
+
+    <section id="online" class="screen hidden">
+      <div class="panel">
+        <div class="eyebrow">Versus · online</div>
+        <h2 id="online-title">Host online</h2>
+        <div id="online-code" class="room-code num hidden" aria-live="polite"></div>
+        <p class="note" id="online-status" aria-live="polite"></p>
+        <div id="online-join" class="form hidden">
+          <label>Room code <input id="online-input" class="code-input" maxlength="8" autocomplete="off" spellcheck="false" placeholder="KQXMRT" data-nav /></label>
+          <div class="menu"><button class="btn primary" id="btn-online-connect" data-nav data-go="online-connect" type="button">Join room <kbd>Enter</kbd></button></div>
+        </div>
+        <p class="note small">Inputs travel directly between your two browsers (WebRTC). The free PeerJS matchmaker only introduces you. Both players use A D · S · J K L · Space · Shift.</p>
+        <div class="menu"><button class="btn" data-nav data-go="online-cancel" type="button">Leave <kbd>Esc</kbd></button></div>
+      </div>
+    </section>
+
+    <section id="global" class="screen hidden">
+      <div class="panel">
+        <div class="eyebrow">Global Championship · <span id="global-date"></span></div>
+        <h2>The daily examination</h2>
+        <p class="note">Three opponents, the same for every player on Earth today, each sharper than the last. Lose once and the paper is handed in.</p>
+        <ol class="ladder" id="global-card"></ol>
+        <p class="note" id="global-best"></p>
+        <div class="menu">
+          <button class="btn primary" data-nav data-go="daily" type="button">Sit today's examination <kbd>Enter</kbd></button>
+          <button class="btn hidden" id="btn-copy-code" data-nav data-go="copy-code" type="button">Copy my code</button>
+        </div>
+        <div class="eyebrow">Today's standings</div>
+        <ol class="board" id="global-board"></ol>
+        <div class="form row">
+          <input id="rival-input" placeholder="Name TELL-20261213-3412-9QK" autocomplete="off" spellcheck="false" data-nav />
+          <button class="btn" data-nav data-go="add-rival" type="button">Add rival</button>
+        </div>
+        <p class="note small">Codes are checked for typing mistakes, not for honesty. Play fair.</p>
+        <div class="menu"><button class="btn" data-nav data-go="back" type="button">Back <kbd>Esc</kbd></button></div>
+      </div>
+    </section>
+
+    <section id="settings" class="screen hidden">
+      <div class="panel">
+        <div class="eyebrow">Settings</div>
+        <h2>The darkroom</h2>
+        <div class="form">
+          <label>Picture quality <select id="set-quality" data-nav></select></label>
+          <p class="note small" id="set-quality-now"></p>
+          <label>Volume <input type="range" id="set-volume" min="0" max="100" data-nav /></label>
+          <label>Music <input type="range" id="set-music" min="0" max="100" data-nav /></label>
+          <label class="check"><input type="checkbox" id="set-voice" data-nav /> The Examiner speaks aloud</label>
+          <label class="check"><input type="checkbox" id="set-grain" data-nav /> Full film grain</label>
+          <label class="check"><input type="checkbox" id="set-hints" data-nav /> Show control hints</label>
+        </div>
+        <table class="keys">
+          <tr><td><kbd>A</kbd> <kbd>D</kbd> / arrows</td><td>Step back / forward</td><td><kbd>Shift</kbd></td><td>Dash</td></tr>
+          <tr><td><kbd>S</kbd> hold</td><td>Guard</td><td><kbd>Space</kbd></td><td>Parry</td></tr>
+          <tr><td><kbd>J</kbd> / left click</td><td>Strike</td><td><kbd>K</kbd> / right click</td><td>Heavy</td></tr>
+          <tr><td><kbd>L</kbd> / middle click</td><td>Sweep</td><td><kbd>Esc</kbd></td><td>Pause</td></tr>
+        </table>
+        <div class="menu">
+          <button class="btn" data-nav data-go="burn" type="button">Burn my file</button>
+          <button class="btn" data-nav data-go="reset-progress" type="button">Reset progress</button>
+          <button class="btn primary" data-nav data-go="back" type="button">Done <kbd>Esc</kbd></button>
+        </div>
+      </div>
+    </section>
+
+    <section id="sheet" class="screen hidden" aria-live="polite">
+      <div class="sheet-head">
+        <div class="sheet-title" id="sheet-title"></div>
+        <div class="sheet-sub" id="sheet-sub"></div>
+      </div>
+      <div class="sheet-grid" id="sheet-grid"></div>
+      <div class="sheet-foot" id="sheet-foot"><kbd>Enter</kbd> continue</div>
+    </section>
+
+    <section id="pause" class="screen hidden">
+      <div class="card pause-card">
+        <h2>Shutter closed</h2>
+        <div class="menu">
+          <button id="btn-resume" class="btn primary">Resume <kbd>Esc</kbd></button>
+          <button id="btn-quit" class="btn">Main menu</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="print" class="screen hidden">
+      <div class="mount">
+        <div class="mount-head">
+          <div class="plate-no">Plate <span class="num" id="print-no"></span></div>
+          <h2 id="print-title">A Study of the Subject in Combat</h2>
+        </div>
+        <img id="print-img" alt="The subject's habits, burned into a single photographic plate." />
+        <div class="mount-body">
+          <ol id="print-figs" class="figs"></ol>
+          <dl class="stats" id="print-stats"></dl>
+        </div>
+        <div class="unlock" id="print-unlock"></div>
+        <div class="menu">
+          <button id="btn-again" class="btn primary">Another examination <kbd>Enter</kbd></button>
+          <button id="btn-save" class="btn">Save the print</button>
+          <button id="btn-title" class="btn">Main menu <kbd>Esc</kbd></button>
+        </div>
+      </div>
+    </section>
+
+    <noscript>TELL needs JavaScript and WebGL2 to run.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

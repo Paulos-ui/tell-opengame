@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TELL — How the Examiner reads you</title>
+<style>
+  body { margin: 0; background: #0b0a09; color: #e9e1cf; font: 18px/1.6 Georgia, 'Times New Roman', serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 8vh 6vw 10vh; }
+  h1 { font-weight: 400; font-size: 3.4rem; letter-spacing: 0.12em; margin: 0; font-variant: small-caps; }
+  h2 { font-weight: 400; font-variant: small-caps; letter-spacing: 0.08em; margin-top: 2.4em; border-bottom: 1px solid rgba(233,225,207,0.3); padding-bottom: 0.2em; }
+  .sub { font-style: italic; color: #b9b09d; margin-top: 0; }
+  .sub::before { content: ''; display: inline-block; width: 2em; height: 1px; background: #c8261a; vertical-align: middle; margin-right: 0.6em; }
+  code { font: 0.85em 'Courier New', monospace; color: #fff; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { text-align: left; padding: 0.3em 0.6em 0.3em 0; border-bottom: 1px dotted rgba(233,225,207,0.25); vertical-align: top; }
+  th { font-weight: 400; font-variant: small-caps; letter-spacing: 0.05em; }
+  a { color: #e9e1cf; }
+  .red { color: #c8261a; }
+  .back { display: inline-block; margin-top: 2.5em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tell</h1>
+  <p class="sub">how the Examiner reads you</p>
+
+  <p>
+    A <em>tell</em> is the small habit that gives a player away. TELL is a fighting game whose opponent's main
+    weapon is learning yours. The Examiner watches every decision you make, writes down what you do in each
+    situation, and when it is confident, it commits to the counter before you act.
+  </p>
+
+  <h2>The problem it plays with</h2>
+  <p>
+    Most fighting-game AI is either scripted (and soon solved) or reads your inputs instantly (which feels like
+    cheating). Human opponents beat you differently: they notice that you always sweep after blocking and wait for it.
+    TELL makes that kind of reading its whole subject, and shows it to you so you can fight back.
+  </p>
+
+  <h2>How it works</h2>
+  <p><strong>1. Every decision is recorded with its context.</strong> When you regain control (after guarding a blow, being struck,
+    rising from the floor, whiffing, landing a hit, a dash) and choose an action, the game logs the trigger, the distance,
+    your previous action, the action itself, and how many frames you took.</p>
+  <p><strong>2. A backoff model predicts the next one.</strong> Counts are kept at several levels, from the most specific
+    (<em>after guarding, at close range, having just struck</em>) to the most general. Predictions blend the levels by how much
+    evidence each has, so the Examiner forms an opinion after a few examples and still generalises to new situations.
+    Counts decay, so it follows you when you change.</p>
+  <p><strong>3. Confident predictions become reads.</strong> If the top prediction passes a threshold (lower in later plates, as the
+    Examiner grows bolder), it schedules the counter for the moment you usually act. That commitment appears on screen as a
+    <span class="red">red outline</span> of your expected move.</p>
+  <p><strong>4. It plays by your rules.</strong> The Examiner can only press the same buttons you can, and it sees your actual moves
+    12–16 frames late, like a human reaction. A read it gets wrong leaves it committed to the wrong counter, and open.</p>
+  <p><strong>5. It remembers.</strong> Your file is saved in your browser. Come back tomorrow and the Examiner still knows you.
+    Settings lets you burn the file.</p>
+
+  <h2>The move set</h2>
+  <table>
+    <tr><th>Move</th><th>Beats</th><th>Loses to</th></tr>
+    <tr><td>Strike</td><td>Heavy (interrupts the wind-up)</td><td>Sweep (ducks under), guard</td></tr>
+    <tr><td>Heavy</td><td>Sweep (armoured against low hits)</td><td>Strike, guard</td></tr>
+    <tr><td>Sweep</td><td>Strike, guard</td><td>Heavy</td></tr>
+    <tr><td>Guard</td><td>Strike, heavy</td><td>Sweep</td></tr>
+    <tr><td>Parry</td><td>Any attack, if timed, followed by a riposte</td><td>Patience: a whiffed parry is very punishable</td></tr>
+  </table>
+
+  <h2>Subjects and modes</h2>
+  <p>Eight original subjects share the same move set and counter cycle, but each body is built differently:
+    the Pugilist hits harder, the Fencer reaches further and strikes sooner, the Acrobat dashes furthest,
+    the Somnambulist has the widest parry, the Strongman has the most health, the Grenadier's brass shell takes
+    less damage. Three are open at the start; the rest are unsealed by wins, parries and the Ladder.</p>
+  <ul>
+    <li><strong>Random match</strong>: any opponent, a randomly sharp Examiner.</li>
+    <li><strong>The Ladder</strong>: eight rungs of rising difficulty. One loss and you start again at the bottom.</li>
+    <li><strong>Versus</strong>: two players on one keyboard, or online by a six-letter room code.</li>
+    <li><strong>Global Championship</strong>: three opponents chosen by the date, the same for every player in the world
+      that day. Your score becomes a code you can trade with rivals.</li>
+  </ul>
+
+  <h2>Why it looks like this</h2>
+  <p>
+    In the 1880s Étienne-Jules Marey and Eadweard Muybridge built cameras to record bodies in motion, so that
+    movement could be measured and predicted. The Examiner does the same to you, so the game looks like their plates:
+    figures leave a fan of stroboscopic exposures, the arena is a measured studio with a ruled black backdrop, each
+    knockout is printed as a contact sheet, and every predictable choice you make is burned permanently into a plate
+    you take home at the end.
+  </p>
+
+  <h2>Architecture</h2>
+  <ul>
+    <li><code>src/sim</code>: deterministic 60 Hz combat simulation: frame data, hit resolution, rounds.</li>
+    <li><code>src/ai/habits.ts</code>: the habit model. <code>src/ai/examiner.ts</code>: the opponent.</li>
+    <li><code>src/render</code>: three.js scene, procedurally built lay-figure mannequins, and the chronophotographic
+      multi-pass renderer (exposure accumulation, habit plate, film development shader).</li>
+    <li><code>src/audio</code>: Web Audio synthesis of every sound effect and an original score (a waltz for menus,
+      a tango for fights that thickens as health drops). The Examiner's voice lines were recorded with ElevenLabs.</li>
+    <li><code>src/net</code>: online versus. Only button presses travel, browser to browser over WebRTC; the free PeerJS
+      server introduces the two browsers. Because the simulation is deterministic, both sides run the same fight in
+      lockstep and compare a state hash every two seconds.</li>
+    <li><code>src/daily.ts</code>: the Global Championship, seeded from the UTC date, with no server.</li>
+    <li>Static build, about 2.3 MB. The only network use is the online matchmaker, and only when you host or join.</li>
+  </ul>
+
+  <h2>Limitations</h2>
+  <ul>
+    <li>Keyboard and mouse only; no gamepad yet.</li>
+    <li>Online play waits for late inputs rather than rolling back, so a slow connection feels sluggish, and some strict
+      networks block direct browser-to-browser connections.</li>
+    <li>Championship codes catch typing mistakes; they are not proof against cheating.</li>
+    <li>The model learns from your choices and timing, not from spacing patterns over time.</li>
+  </ul>
+
+  <a class="back" href="./">← Back to the laboratory</a>
+</main>
+</body>
+</html>

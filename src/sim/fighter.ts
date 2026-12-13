@@ -1,0 +1,297 @@
+import { DASH, KNOCKDOWN_FRAMES, PARRY, WALK_SPEED, moveTotal, type MoveDef, type MoveId } from './moves';
+import { BASE_STATS, buildMoves, parryWindow, type FighterStats } from './stats';
+import { distBand, type ActionId, type Intent, type SimEvent, type StateKind, type Trigger } from './types';
+
+type Buffered = 'strike' | 'heavy' | 'sweep' | 'parry' | 'dash';
+
+const BUFFER_FRAMES = 6;
+const WALK_LOG_FRAMES = 6;
+const WAIT_LOG_FRAMES = 45;
+
+export type AttackResult = 'none' | 'hit' | 'blocked' | 'parried' | 'armored';
+
+export class Fighter {
+  x: number;
+  facing: 1 | -1;
+  hp: number;
+  readonly maxHp: number;
+  readonly moves: Record<MoveId, MoveDef>;
+  private readonly parryWin: [number, number];
+  state: StateKind = 'idle';
+  /** Frames spent in the current state. */
+  frame = 0;
+  move: MoveDef | null = null;
+  attackResult: AttackResult = 'none';
+  stun = 0;
+  dashDir: 1 | -1 = 1;
+  /** Remaining knockback distance and the frames to spread it over. */
+  kb = 0;
+  private kbFrames = 0;
+  walkDir: -1 | 0 | 1 = 0;
+
+  // Habit bookkeeping
+  trigger: Trigger = 'neutral';
+  prevAction: ActionId | 'none' = 'none';
+  readySince = 0;
+  private walkStart = 0;
+  private walkLogged = false;
+  private waitLogged = false;
+  private buffer: { action: Buffered; ttl: number } | null = null;
+  private wasActionable = true;
+
+  constructor(readonly id: 0 | 1, x: number, readonly stats: FighterStats = BASE_STATS) {
+    this.x = x;
+    this.maxHp = this.hp = stats.hp;
+    this.moves = buildMoves(stats);
+    this.parryWin = parryWindow(stats);
+    this.facing = id === 0 ? 1 : -1;
+  }
+
+  reset(x: number): void {
+    this.x = x;
+    this.facing = this.id === 0 ? 1 : -1;
+    this.hp = this.maxHp;
+    this.enter('idle');
+    this.move = null;
+    this.kb = 0;
+    this.stun = 0;
+    this.buffer = null;
+    this.trigger = 'neutral';
+    this.wasActionable = true;
+    this.walkLogged = false;
+    this.waitLogged = false;
+  }
+
+  get actionable(): boolean {
+    return this.state === 'idle' || this.state === 'walk' || this.state === 'block';
+  }
+
+  /** True while crouched beneath high attacks. */
+  get lowProfile(): boolean {
+    if (this.state === 'knockdown') return true;
+    const m = this.move;
+    if (this.state !== 'attack' || !m?.lowProfile) return false;
+    return this.frame >= m.lowProfile[0] && this.frame <= m.lowProfile[1];
+  }
+
+  get lowArmor(): boolean {
+    const m = this.move;
+    if (this.state !== 'attack' || !m?.lowArmor) return false;
+    return this.frame >= m.lowArmor[0] && this.frame <= m.lowArmor[1];
+  }
+
+  get attackActive(): boolean {
+    const m = this.move;
+    if (this.state !== 'attack' || !m) return false;
+    return this.frame >= m.startup && this.frame < m.startup + m.active;
+  }
+
+  get parryActive(): boolean {
+    return this.state === 'parry' && this.frame >= this.parryWin[0] && this.frame <= this.parryWin[1];
+  }
+
+  enter(state: StateKind): void {
+    this.state = state;
+    this.frame = 0;
+  }
+
+  /**
+   * Advance one simulation frame. Collision and hit resolution happen in the
+   * match after both fighters have moved.
+   */
+  update(intent: Intent, opp: Fighter, tick: number, events: SimEvent[]): void {
+    this.bufferInputs(intent);
+    if (this.actionable) this.facing = opp.x > this.x ? 1 : -1;
+
+    const actionable = this.actionable;
+    if (actionable && !this.wasActionable) {
+      this.readySince = tick;
+      this.waitLogged = false;
+    }
+    this.wasActionable = actionable;
+
+    if (actionable) this.think(intent, opp, tick, events);
+    this.advance(events);
+    this.applyKnockback();
+  }
+
+  private bufferInputs(i: Intent): void {
+    const pressed: Buffered | null =
+      i.parry ? 'parry' : i.heavy ? 'heavy' : i.sweep ? 'sweep' : i.strike ? 'strike' : i.dash ? 'dash' : null;
+    if (pressed) this.buffer = { action: pressed, ttl: BUFFER_FRAMES };
+    else if (this.buffer && --this.buffer.ttl <= 0) this.buffer = null;
+  }
+
+  private decide(action: ActionId, opp: Fighter, delayFrom: number, events: SimEvent[]): void {
+    events.push({
+      type: 'decision',
+      who: this.id,
+      action,
+      ctx: { trigger: this.trigger, dist: distBand(Math.abs(opp.x - this.x)), prev: this.prevAction },
+      delay: Math.max(0, delayFrom - this.readySince),
+    });
+    this.prevAction = action;
+    this.trigger = 'neutral';
+  }
+
+  private think(intent: Intent, opp: Fighter, tick: number, events: SimEvent[]): void {
+    const b = this.buffer;
+    if (b) {
+      this.buffer = null;
+      if (b.action === 'parry') {
+        this.decide('parry', opp, tick, events);
+        this.enter('parry');
+        return;
+      }
+      if (b.action === 'dash') {
+        const dir: 1 | -1 = intent.dir === 0 ? this.facing : intent.dir;
+        this.decide(dir === this.facing ? 'dashIn' : 'dashOut', opp, tick, events);
+        this.dashDir = dir;
+        this.enter('dash');
+        events.push({ type: 'dash', who: this.id });
+        return;
+      }
+      this.decide(b.action, opp, tick, events);
+      this.startMove(this.moves[b.action], events);
+      return;
+    }
+
+    if (intent.block) {
+      if (this.state !== 'block') {
+        this.decide('block', opp, tick, events);
+        this.enter('block');
+      }
+      this.walkDir = 0;
+      return;
+    }
+
+    if (intent.dir !== 0) {
+      if (this.state !== 'walk' || this.walkDir !== intent.dir) {
+        this.enter('walk');
+        this.walkDir = intent.dir;
+        this.walkStart = tick;
+        this.walkLogged = false;
+      }
+      if (!this.walkLogged && this.frame >= WALK_LOG_FRAMES) {
+        this.walkLogged = true;
+        this.decide(intent.dir === this.facing ? 'advance' : 'retreat', opp, this.walkStart, events);
+      }
+      return;
+    }
+
+    if (this.state !== 'idle') this.enter('idle');
+    this.walkDir = 0;
+    if (!this.waitLogged && tick - this.readySince >= WAIT_LOG_FRAMES && this.prevAction !== 'wait') {
+      this.waitLogged = true;
+      this.decide('wait', opp, tick, events);
+    }
+  }
+
+  startMove(m: MoveDef, events: SimEvent[]): void {
+    this.move = m;
+    this.attackResult = 'none';
+    this.enter('attack');
+    events.push({ type: 'attackStart', who: this.id, move: m.id });
+  }
+
+  private regain(trigger: Trigger): void {
+    this.trigger = trigger;
+    this.enter('idle');
+    this.move = null;
+  }
+
+  private advance(events: SimEvent[]): void {
+    this.frame++;
+    switch (this.state) {
+      case 'walk':
+        this.x += this.walkDir * WALK_SPEED * this.stats.walk * (this.walkDir === this.facing ? 1 : 0.85);
+        break;
+      case 'dash': {
+        // Move by the change in eased progress so collisions can stop the dash.
+        const ease = (f: number) => { const t = Math.min(1, f / DASH.frames); return 1 - (1 - t) * (1 - t); };
+        const dist = DASH.distance * this.stats.dash * (this.dashDir === this.facing ? 1 : 0.85);
+        this.x += this.dashDir * dist * (ease(this.frame) - ease(this.frame - 1));
+        if (this.frame >= DASH.frames) this.regain('afterDash');
+        break;
+      }
+      case 'attack': {
+        const m = this.move!;
+        const travel = m.startup + m.active;
+        if (this.frame <= travel) this.x += this.facing * (m.lunge / travel);
+        if (this.frame >= moveTotal(m)) {
+          const r = this.attackResult;
+          if (r === 'none') events.push({ type: 'whiff', who: this.id, move: m.id });
+          this.regain(r === 'hit' || r === 'armored' ? 'afterLanding' : r === 'blocked' ? 'afterBlocked' : r === 'parried' ? 'afterWhiff' : m.id === 'riposte' ? 'afterParry' : 'afterWhiff');
+        }
+        break;
+      }
+      case 'parry':
+        if (this.frame >= PARRY.total + this.stats.parry) this.enter('parryWhiff');
+        break;
+      case 'parryWhiff':
+        if (this.frame >= PARRY.whiffRecovery) this.regain('afterWhiff');
+        break;
+      case 'hitstun':
+        if (this.frame >= this.stun) this.regain('afterHit');
+        break;
+      case 'blockstun':
+        if (this.frame >= this.stun) this.regain('afterBlock');
+        break;
+      case 'parried':
+        if (this.frame >= this.stun) this.regain('afterHit');
+        break;
+      case 'knockdown':
+        if (this.frame >= KNOCKDOWN_FRAMES) this.regain('wakeup');
+        break;
+      default:
+        break;
+    }
+  }
+
+  pushBack(distance: number, frames: number): void {
+    this.kb = distance;
+    this.kbFrames = frames;
+  }
+
+  private applyKnockback(): void {
+    if (this.kbFrames <= 0) return;
+    const step = this.kb / this.kbFrames;
+    this.x -= this.facing * step;
+    this.kb -= step;
+    this.kbFrames--;
+  }
+
+  /** Damage this body actually takes from `raw`. */
+  hurt(raw: number): number {
+    return Math.max(1, Math.round(raw * this.stats.toughness));
+  }
+
+  takeHit(m: MoveDef): number {
+    const dmg = this.hurt(m.damage);
+    this.hp = Math.max(0, this.hp - dmg);
+    this.move = null;
+    this.buffer = null;
+    if (m.knockdown) {
+      this.enter('knockdown');
+    } else {
+      this.stun = m.hitstun;
+      this.enter('hitstun');
+    }
+    this.pushBack(m.knockback, 10);
+    return dmg;
+  }
+
+  takeBlock(m: MoveDef): void {
+    this.hp = Math.max(1, this.hp - m.chip);
+    this.stun = m.blockstun;
+    this.enter('blockstun');
+    this.pushBack(m.knockback * 0.6, 8);
+  }
+
+  getParried(): void {
+    this.move = null;
+    this.buffer = null;
+    this.stun = PARRY.parriedStun;
+    this.enter('parried');
+  }
+}
