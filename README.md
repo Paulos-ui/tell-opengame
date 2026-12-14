@@ -8,6 +8,8 @@ The game looks like an 1880s motion-study photograph. Marey and Muybridge invent
 
 Entry for **OpenGame Game Jam #1** (Fighting genre).
 
+**Play it:** https://tell-opengame.vercel.app
+
 ## How it plays
 
 | Key | Action |

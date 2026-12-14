@@ -1,0 +1,9 @@
+{
+  "title": "TELL",
+  "tagline": "A fighting game where your opponent learns your habits and moves first.",
+  "description": "TELL is a one-on-one fighting game shot like an 1880s motion-study photograph. Your opponent, the Examiner, studies every choice you make: what you do after you block, after you are hit, when you get up. Once it is sure, it moves first, and its prediction appears as a red outline of the move it expects. Break your habits to break its reads. Eight subjects with different bodies and strengths, a Ladder of rising difficulty, versus on one keyboard or online by room code, and a daily Global Championship that every player faces together. The Examiner is voiced with ElevenLabs; the score and sound are synthesised live.",
+  "genre": "fighting",
+  "controls": ["keyboard", "mouse"],
+  "players": "auto",
+  "build": { "command": "npm run build", "output": "dist" }
+}
