@@ -45,6 +45,12 @@
 - Cursor: a canvas stick figure with strobe ghosts, hidden on touch and without trails under reduced motion.
 - Music is procedural (no licensing questions, ~0 KB): a waltz in menus and a tango in fights, with layers tied to the health bars.
 
+## 2026-12-14 — Colour and locations
+- The toned monochrome grade looked too grey. The film pass now grades in colour; the old silver print stays as a Settings toggle (`mono` uniform), so the chronophotography identity is kept as an option, not forced.
+- Arenas: three 4K backdrops (street at night, boxing club, rooftop at sunset) instead of modelling sets. A backdrop plane at z = −8 with its horizon set to eye height, plus a ShadowMaterial catcher, reads as one place at the fighting camera angle and costs one texture each. Lights are tuned per location. The studio stays for the final rung.
+- Fighters stay procedural (they must animate from the sim) but use MeshPhysicalMaterial with clearcoat, sheen and bump, and fuller colour palettes.
+- Three seamless floor textures were also made but are not used: the ground in the backdrops matched better.
+
 ## Open
 - TURN relay for strict networks (would need a paid or self-hosted server).
 - Gamepad support (optional in the rules).

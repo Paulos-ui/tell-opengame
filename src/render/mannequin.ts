@@ -15,7 +15,7 @@ interface Materials {
 
 /** Procedural surface: grain, stitching, brushed metal or glaze, drawn once per skin. */
 function surface(skin: Skin, seed: number, stripes: boolean, stripeColor: number): THREE.CanvasTexture {
-  const N = 512;
+  const N = 1024;
   const c = document.createElement('canvas');
   c.width = c.height = N;
   const g = c.getContext('2d')!;
@@ -109,16 +109,31 @@ function materials(look: Look): Materials {
   const [body, joint, accent, detail] = look.colors;
   const skin = look.skin;
   const metal = skin === 'brass' || skin === 'iron';
-  const rough = skin === 'porcelain' ? 0.28 : skin === 'bone' ? 0.5 : metal ? 0.38 : skin === 'wood' ? 0.6 : 0.78;
+  const rough = skin === 'porcelain' ? 0.24 : skin === 'bone' ? 0.42 : metal ? 0.32 : skin === 'wood' ? 0.48 : 0.7;
   const stripes = look.extras.includes('stripes');
-  const map = surface(skin, look.head.length * 977 + Math.round(look.scale * 100), stripes, accent);
+  const seed = look.head.length * 977 + Math.round(look.scale * 100);
+  const map = surface(skin, seed, stripes, accent);
+  // The grain, weave and crazing double as fine relief under the light.
+  const bump = surface(skin, seed, false, accent);
+  bump.colorSpace = THREE.NoColorSpace;
+  const fabric = skin === 'leather' || skin === 'linen';
+  const lacquer = skin === 'wood' || skin === 'porcelain' || skin === 'bone';
   return {
-    body: new THREE.MeshStandardMaterial({ color: body, map, roughness: rough, metalness: metal ? 0.82 : 0.02 }),
-    joint: new THREE.MeshStandardMaterial({ color: joint, roughness: metal ? 0.3 : 0.45, metalness: metal || look.head === 'camera' ? 0.85 : 0.05 }),
-    accent: new THREE.MeshStandardMaterial({ color: accent, roughness: 0.62, metalness: 0.08 }),
-    detail: new THREE.MeshStandardMaterial({ color: detail, roughness: 0.25, metalness: look.head === 'camera' ? 0.9 : 0.1 }),
-    cloth: new THREE.MeshStandardMaterial({ color: accent, roughness: 0.92, metalness: 0, side: THREE.DoubleSide }),
-    glass: new THREE.MeshStandardMaterial({ color: 0x101418, roughness: 0.02, metalness: 1, emissive: 0x3a0804 }),
+    body: new THREE.MeshPhysicalMaterial({
+      color: body, map, bumpMap: bump, bumpScale: metal ? 0.6 : 1.4,
+      roughness: rough, metalness: metal ? 0.9 : 0.02,
+      clearcoat: lacquer ? (skin === 'porcelain' ? 0.9 : 0.55) : metal ? 0.35 : 0,
+      clearcoatRoughness: skin === 'porcelain' ? 0.06 : 0.22,
+      sheen: fabric ? 0.6 : 0, sheenRoughness: 0.55, sheenColor: new THREE.Color(body).lerp(new THREE.Color(0xffffff), 0.4),
+    }),
+    joint: new THREE.MeshPhysicalMaterial({
+      color: joint, roughness: metal ? 0.24 : 0.36, metalness: metal || look.head === 'camera' ? 0.9 : 0.05,
+      clearcoat: lacquer ? 0.7 : 0.2, clearcoatRoughness: 0.15,
+    }),
+    accent: new THREE.MeshPhysicalMaterial({ color: accent, roughness: 0.55, metalness: 0.05, sheen: 0.5, sheenRoughness: 0.5, sheenColor: new THREE.Color(accent).lerp(new THREE.Color(0xffffff), 0.35) }),
+    detail: new THREE.MeshPhysicalMaterial({ color: detail, roughness: 0.22, metalness: look.head === 'camera' ? 0.9 : 0.1, clearcoat: 0.6, clearcoatRoughness: 0.1 }),
+    cloth: new THREE.MeshPhysicalMaterial({ color: accent, roughness: 0.88, metalness: 0, side: THREE.DoubleSide, sheen: 0.8, sheenRoughness: 0.6, sheenColor: new THREE.Color(accent).lerp(new THREE.Color(0xffffff), 0.3) }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0x101418, roughness: 0.02, metalness: 1, emissive: 0x3a0804, clearcoat: 1 }),
   };
 }
 

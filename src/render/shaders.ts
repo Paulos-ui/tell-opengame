@@ -51,6 +51,8 @@ uniform float exposureAmt;
 uniform vec4 crop;
 uniform float halation;
 uniform float grain;
+/** 0 = full-colour film, 1 = the original silver-gelatin print. */
+uniform float mono;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -86,7 +88,7 @@ void main() {
       hal += max(texture(tScene, uv + o).rgb - 0.62, 0.0);
       hal += max(texture(tScene, uv + o * 2.2).rgb - 0.62, 0.0) * 0.6;
     }
-    col += hal * 0.21 * vec3(1.0, 0.86, 0.7);
+    col += hal * mix(0.14, 0.21, mono) * vec3(1.0, 0.86, 0.7);
   }
 
   // Develop: render targets hold linear light; encode, then map to a warm
@@ -99,9 +101,19 @@ void main() {
   vec3 shadow = vec3(0.045, 0.039, 0.034);
   vec3 mid = vec3(0.47, 0.42, 0.355);
   vec3 high = vec3(0.96, 0.925, 0.85);
-  vec3 toned = l < 0.5 ? mix(shadow, mid, l * 2.0) : mix(mid, high, (l - 0.5) * 2.0);
+  vec3 silver = l < 0.5 ? mix(shadow, mid, l * 2.0) : mix(mid, high, (l - 0.5) * 2.0);
   // Let a trace of the brass and wood colour survive the toning.
-  toned = mix(toned, col * 0.9, 0.12);
+  silver = mix(silver, col * 0.9, 0.12);
+
+  // Colour film: a soft highlight shoulder, a filmic S-curve, a little extra
+  // saturation, warm highlights and cool shadows.
+  vec3 c = max(col, 0.0);
+  c = c / (1.0 + c * 0.22) * 1.12;
+  c = mix(vec3(luma(c)), c, 1.14);
+  c = smoothstep(vec3(-0.035), vec3(1.04), c);
+  float cl = luma(c);
+  c *= mix(vec3(0.96, 1.0, 1.06), vec3(1.04, 1.0, 0.95), smoothstep(0.15, 0.85, cl));
+  vec3 toned = mix(c, silver, mono);
 
   // The Examiner's prediction: a red outline with hatched interior, as if
   // exposed under the darkroom safelight.
@@ -131,7 +143,7 @@ void main() {
   // Grain: luminance-dependent, strongest in the mid-tones.
   float g = hash(uv * resolution + frameSeed * 13.1) - 0.5;
   float g2 = hash(uv * resolution * 0.5 + frameSeed * 7.7) - 0.5;
-  float grainAmt = 0.09 * (1.0 - abs(l - 0.45) * 1.2) + 0.03;
+  float grainAmt = (0.09 * (1.0 - abs(l - 0.45) * 1.2) + 0.03) * mix(0.45, 1.0, mono);
   toned += (g * 0.6 + g2 * 0.4) * grainAmt * grain;
 
   // Scratches and dust.
@@ -153,7 +165,7 @@ void main() {
   float rough = (noise(vUv * vec2(60.0, 60.0)) - 0.5) * 0.02;
   float inside = smoothstep(0.012, -0.004, box + rough);
   float vig = smoothstep(1.9, 0.55, length(q * vec2(0.62, 0.95)));
-  toned *= mix(0.45, 1.0, vig);
+  toned *= mix(mix(0.66, 0.45, mono), 1.0, vig);
   toned = mix(vec3(0.018, 0.016, 0.014), toned, inside);
 
   // Developing: frames fade in from the black of the tray.

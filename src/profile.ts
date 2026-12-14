@@ -11,6 +11,8 @@ export interface Settings {
   music: number;
   voice: boolean;
   grain: boolean;
+  /** The original black-and-white silver-print look instead of colour. */
+  silver: boolean;
   hints: boolean;
 }
 
@@ -32,7 +34,7 @@ export interface Profile {
   rivals: { name: string; key: string; score: number }[];
 }
 
-export const DEFAULT_SETTINGS: Settings = { quality: 'auto', volume: 0.9, music: 0.6, voice: true, grain: true, hints: true };
+export const DEFAULT_SETTINGS: Settings = { quality: 'auto', volume: 0.9, music: 0.6, voice: true, grain: true, silver: false, hints: true };
 
 function fresh(): Profile {
   return { wins: 0, losses: 0, parries: 0, rung: 0, bestRung: 0, ladderCleared: false, lastChar: 'subject', seen: [], settings: { ...DEFAULT_SETTINGS }, daily: null, rivals: [] };

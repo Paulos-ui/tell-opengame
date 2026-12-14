@@ -9,7 +9,7 @@ import { buildArena, type Arena } from './render/arena';
 import { ChronoRenderer, LAYER, QUALITY, SHEET_FRAMES, VIEWS } from './render/chrono';
 import { Mannequin } from './render/mannequin';
 import { POSES, clonePose, predictionPose, targetPose, type Pose } from './render/poses';
-import { CHAR, LADDER, ROSTER, unlockText, type CharId, type Character } from './roster';
+import { CHAR, HOME, LADDER, ROSTER, unlockText, type CharId, type Character } from './roster';
 import { Match } from './sim/match';
 import { NO_INTENT, type Intent, type SimEvent } from './sim/types';
 import { Hud, ROMAN, escapeHtml } from './ui/hud';
@@ -219,6 +219,7 @@ export class Game {
     this.figs[1].root.visible = false;
     this.figs[0].root.visible = true;
     this.figs[0].silhouette(this.screen === 'select' && !isUnlocked(c, this.profile));
+    this.arena.setLocation(HOME[this.featured]);
     this.examiner = new Examiner(new HabitModel());
     this.showStep = 0;
     this.showNext = this.frame + 50;
@@ -554,6 +555,7 @@ export class Game {
     $<HTMLInputElement>('set-music').value = String(Math.round(s.music * 100));
     $<HTMLInputElement>('set-voice').checked = s.voice;
     $<HTMLInputElement>('set-grain').checked = s.grain;
+    $<HTMLInputElement>('set-silver').checked = s.silver;
     $<HTMLInputElement>('set-hints').checked = s.hints;
     const save = () => {
       s.quality = q.value === 'auto' ? 'auto' : (Number(q.value) as 0 | 1 | 2 | 3 | 4);
@@ -561,17 +563,19 @@ export class Game {
       s.music = Number($<HTMLInputElement>('set-music').value) / 100;
       s.voice = $<HTMLInputElement>('set-voice').checked;
       s.grain = $<HTMLInputElement>('set-grain').checked;
+      s.silver = $<HTMLInputElement>('set-silver').checked;
       s.hints = $<HTMLInputElement>('set-hints').checked;
       saveProfile(this.profile);
       this.applySettings();
     };
-    for (const id of ['set-quality', 'set-volume', 'set-music', 'set-voice', 'set-grain', 'set-hints']) $(id).addEventListener('input', save);
+    for (const id of ['set-quality', 'set-volume', 'set-music', 'set-voice', 'set-grain', 'set-silver', 'set-hints']) $(id).addEventListener('input', save);
   }
 
   private applySettings(): void {
     const s = this.profile.settings;
     this.chrono.setQuality(s.quality === 'auto' ? this.chrono.quality : s.quality);
     this.chrono.filmMat.uniforms.grain.value = s.grain ? 1 : 0.25;
+    this.chrono.filmMat.uniforms.mono.value = s.silver ? 1 : 0;
     this.sound.setVolume(s.volume);
     this.sound.setMusicVolume(s.music);
     this.sound.voiceOn = s.voice;
@@ -610,6 +614,8 @@ export class Game {
     const [a, b] = session.chars.map((id) => CHAR[id]) as [Character, Character];
     this.pendingFeature = null;
     this.setFigures(session.chars);
+    // The opponent's home ground. The final rung is always fought in the Examiner's laboratory.
+    this.arena.setLocation(session.kind === 'ladder' && session.rung === LADDER.length - 1 ? 'studio' : HOME[session.chars[1]]);
     this.figs[0].root.visible = this.figs[1].root.visible = true;
     this.figs[0].silhouette(false);
     this.match = new Match([a.stats, b.stats]);

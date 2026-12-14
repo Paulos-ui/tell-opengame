@@ -117,7 +117,7 @@ export class ChronoRenderer {
         tScene: { value: null }, tLive: { value: null }, tExp: { value: null }, tPlate: { value: null }, tGhost: { value: null },
         resolution: { value: new THREE.Vector2(1, 1) }, time: { value: 0 }, frameSeed: { value: 0 },
         weave: { value: new THREE.Vector2() }, flash: { value: 0 }, ghostAmt: { value: 0 }, ghostTear: { value: 0 },
-        safelight: { value: 0 }, develop: { value: 1 }, exposureAmt: { value: 1 },
+        safelight: { value: 0 }, develop: { value: 1 }, exposureAmt: { value: 1 }, mono: { value: 0 },
         crop: { value: new THREE.Vector4(0, 0, 1, 1) }, halation: { value: 1 }, grain: { value: 1 },
       },
       depthTest: false,

@@ -1,4 +1,5 @@
 import { BASE_STATS, type FighterStats } from './sim/stats';
+import type { LocationId } from './render/arena';
 
 /**
  * The laboratory's subjects. Each is a body the Examiner has catalogued: a
@@ -61,7 +62,7 @@ export const ROSTER: Character[] = [
     ability: 'Even-handed: no weakness for the Examiner to lean on.',
     rating: { power: 3, speed: 3, reach: 3, guard: 3 },
     stats: S({}),
-    look: { scale: 1, build: 1, shoulders: 1, skin: 'wood', colors: [0xf2e6cf, 0xb89c76, 0x8a6a48, 0x2a2420], head: 'egg', extras: [] },
+    look: { scale: 1, build: 1, shoulders: 1, skin: 'wood', colors: [0xd9a46c, 0x6b3f22, 0x8a5a34, 0x2a1a10], head: 'egg', extras: [] },
     unlock: { kind: 'start' },
   },
   {
@@ -70,7 +71,7 @@ export const ROSTER: Character[] = [
     ability: 'Heavy hands: +20% damage, a little tougher, a little slower.',
     rating: { power: 5, speed: 2, reach: 2, guard: 4 },
     stats: S({ hp: 108, power: 1.2, toughness: 0.95, walk: 0.9, dash: 0.9, reach: 0.95 }),
-    look: { scale: 1.02, build: 1.28, shoulders: 1.2, skin: 'leather', colors: [0xd8c0a0, 0x6b4a32, 0x1c1814, 0xe6dccb], head: 'bowler', extras: ['moustache', 'gloves', 'belt', 'stripes'] },
+    look: { scale: 1.02, build: 1.28, shoulders: 1.2, skin: 'leather', colors: [0xc98e62, 0x4a2a18, 0xa1182a, 0x161210], head: 'bowler', extras: ['moustache', 'gloves', 'belt', 'stripes'] },
     unlock: { kind: 'start' },
   },
   {
@@ -79,7 +80,7 @@ export const ROSTER: Character[] = [
     ability: 'Longest reach and a quicker strike, but light on her feet and light on health.',
     rating: { power: 2, speed: 4, reach: 5, guard: 2 },
     stats: S({ hp: 90, power: 0.95, reach: 1.16, quick: 1, walk: 1.08 }),
-    look: { scale: 1.06, build: 0.86, shoulders: 0.92, skin: 'porcelain', colors: [0xf6f2ea, 0xc8c0b0, 0x24221f, 0xe9e4da], head: 'mask', extras: ['bib', 'skirt'] },
+    look: { scale: 1.06, build: 0.86, shoulders: 0.92, skin: 'porcelain', colors: [0xf4f1ea, 0xaeb4c0, 0x1d2c5a, 0x101114], head: 'mask', extras: ['bib', 'skirt'] },
     unlock: { kind: 'start' },
   },
   {
@@ -88,7 +89,7 @@ export const ROSTER: Character[] = [
     ability: 'Long, fast dashes and a quick walk. Hits softly; cannot take much.',
     rating: { power: 2, speed: 5, reach: 3, guard: 2 },
     stats: S({ hp: 86, power: 0.9, walk: 1.2, dash: 1.4, quick: 1 }),
-    look: { scale: 0.9, build: 0.85, shoulders: 0.95, skin: 'linen', colors: [0xefe6d4, 0x9c8466, 0x7a1f18, 0x1d1a17], head: 'cap', extras: ['stripes', 'scarf'] },
+    look: { scale: 0.9, build: 0.85, shoulders: 0.95, skin: 'linen', colors: [0xf2e2c4, 0xc9932e, 0xc0262d, 0x1b2a6b], head: 'cap', extras: ['stripes', 'scarf'] },
     unlock: { kind: 'wins', n: 2 },
   },
   {
@@ -97,7 +98,7 @@ export const ROSTER: Character[] = [
     ability: 'Widest parry window in the catalogue: four extra frames to catch anything.',
     rating: { power: 3, speed: 3, reach: 4, guard: 5 },
     stats: S({ hp: 95, parry: 4, reach: 1.06, walk: 0.92 }),
-    look: { scale: 1.04, build: 0.9, shoulders: 0.94, skin: 'bone', colors: [0xe8e2d6, 0xa49c8c, 0x3a3833, 0xcfc7b8], head: 'hood', extras: ['skirt', 'scarf'] },
+    look: { scale: 1.04, build: 0.9, shoulders: 0.94, skin: 'bone', colors: [0xdfe3ea, 0x7d8aa6, 0x23305e, 0xc9b6e4], head: 'hood', extras: ['skirt', 'scarf'] },
     unlock: { kind: 'parries', n: 8 },
   },
   {
@@ -106,7 +107,7 @@ export const ROSTER: Character[] = [
     ability: '+30% damage and the most health in the ring. Slow to walk, slow to dash.',
     rating: { power: 5, speed: 1, reach: 3, guard: 4 },
     stats: S({ hp: 125, power: 1.3, toughness: 0.92, walk: 0.78, dash: 0.8 }),
-    look: { scale: 1.12, build: 1.45, shoulders: 1.32, skin: 'leather', colors: [0xcfae86, 0x5a3c26, 0x2b2622, 0xb08a4a], head: 'egg', extras: ['moustache', 'beard', 'belt', 'stripes'] },
+    look: { scale: 1.12, build: 1.45, shoulders: 1.32, skin: 'leather', colors: [0xb87a4b, 0x4a2c18, 0xd49a2a, 0x1e1610], head: 'egg', extras: ['moustache', 'beard', 'belt', 'stripes'] },
     unlock: { kind: 'rung', n: 4 },
   },
   {
@@ -115,7 +116,7 @@ export const ROSTER: Character[] = [
     ability: 'Brass hide: takes 22% less damage, with more health. Short dashes.',
     rating: { power: 4, speed: 2, reach: 3, guard: 5 },
     stats: S({ hp: 118, toughness: 0.78, power: 1.05, walk: 0.85, dash: 0.75 }),
-    look: { scale: 1.08, build: 1.15, shoulders: 1.18, skin: 'brass', colors: [0xc9a35c, 0x6e5530, 0x7a1f18, 0x241e16], head: 'helmet', extras: ['plume', 'epaulettes', 'key', 'gears'] },
+    look: { scale: 1.08, build: 1.15, shoulders: 1.18, skin: 'brass', colors: [0xd4a24c, 0x7a5426, 0xa3121f, 0x16131a], head: 'helmet', extras: ['plume', 'epaulettes', 'key', 'gears'] },
     unlock: { kind: 'rung', n: 6 },
   },
   {
@@ -124,10 +125,16 @@ export const ROSTER: Character[] = [
     ability: 'Quick hands and a wider parry: a body built to punish habits.',
     rating: { power: 4, speed: 4, reach: 4, guard: 4 },
     stats: S({ hp: 104, power: 1.05, quick: 1, parry: 2, reach: 1.04 }),
-    look: { scale: 1.03, build: 1, shoulders: 1.05, skin: 'porcelain', colors: [0xf4f1ea, 0xb08a4a, 0x1b1a18, 0x0b0d10], head: 'camera', extras: ['tails'] },
+    look: { scale: 1.03, build: 1, shoulders: 1.05, skin: 'porcelain', colors: [0x1c1c22, 0xb88a3e, 0x2b0e0e, 0x0b0d10], head: 'camera', extras: ['tails'] },
     unlock: { kind: 'ladder' },
   },
 ];
+
+/** Where each subject is usually photographed: their home ground in menus and fights. */
+export const HOME: Record<CharId, LocationId> = {
+  subject: 'club', pugilist: 'club', fencer: 'rooftop', acrobat: 'rooftop',
+  somnambulist: 'street', strongman: 'club', automaton: 'street', examiner: 'street',
+};
 
 export const CHAR = Object.fromEntries(ROSTER.map((c) => [c.id, c])) as Record<CharId, Character>;
 

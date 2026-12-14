@@ -192,10 +192,39 @@ function placards(): THREE.Group {
   return g;
 }
 
+export type LocationId = 'studio' | 'street' | 'club' | 'rooftop';
+
+interface LocationDef {
+  name: string;
+  /** Backdrop photograph in public/arenas, or null for the built studio. */
+  image: string | null;
+  /** Height of the horizon in the image, from the top (0–1). */
+  horizon: number;
+  key: [number, number];
+  keyPos: [number, number, number];
+  rim: [number, number];
+  sky: number;
+  ground: number;
+  hemi: number;
+  dust: number;
+  shadow: number;
+}
+
+/** The four places a fight can happen. Lights are matched to each photograph. */
+export const LOCATIONS: Record<LocationId, LocationDef> = {
+  studio: { name: 'The Laboratory', image: null, horizon: 0.5, key: [0xfff1d8, 220], keyPos: [-4, 7.5, 7], rim: [0xdfe6ff, 1.6], sky: 0x9a8f80, ground: 0x0b0a09, hemi: 0.35, dust: 0xfff2dc, shadow: 0.5 },
+  street: { name: 'Gaslight Row', image: 'arenas/street.jpg', horizon: 0.57, key: [0xffb36b, 190], keyPos: [-5, 6.5, 6], rim: [0x6f8cff, 3.2], sky: 0x2b3d70, ground: 0x1c120a, hemi: 0.75, dust: 0xbfd0ff, shadow: 0.55 },
+  club: { name: 'The Blackfriars Club', image: 'arenas/club.jpg', horizon: 0.6, key: [0xffc27c, 230], keyPos: [-3, 7.5, 6.5], rim: [0x8aa6ff, 1.6], sky: 0x7a5236, ground: 0x24140a, hemi: 0.7, dust: 0xffe2b8, shadow: 0.6 },
+  rooftop: { name: 'The Rooftops', image: 'arenas/rooftop.jpg', horizon: 0.4, key: [0xffa765, 200], keyPos: [6, 5, -2], rim: [0xffc690, 3.6], sky: 0x9a6aa8, ground: 0x3a2418, hemi: 0.85, dust: 0xffd8b0, shadow: 0.5 },
+};
+
 export interface Arena {
   group: THREE.Group;
   key: THREE.SpotLight;
   dust: THREE.Points;
+  location: LocationId;
+  /** Swap the setting: photograph, floor and the colour of every light. */
+  setLocation(id: LocationId): void;
   update(time: number): void;
   /** 0 = fight lighting, 1 = studio portrait lighting for the menus. */
   setPortrait(amount: number): void;
@@ -237,6 +266,40 @@ export function buildArena(scene: THREE.Scene): Arena {
 
   group.add(placards());
   scene.add(group);
+
+  // Photographed locations: a 4K backdrop far behind the fighters, with the
+  // image's own ground showing through and a shadow catcher on the floor.
+  const BACK_Z = -8;
+  const BACK_W = 22;
+  const BACK_H = BACK_W * 9 / 16;
+  const EYE = 1.6;
+  const photoGroup = new THREE.Group();
+  const backMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  const photo = new THREE.Mesh(new THREE.PlaneGeometry(BACK_W, BACK_H), backMat);
+  photo.position.z = BACK_Z;
+  photoGroup.add(photo);
+  const catcherMat = new THREE.ShadowMaterial({ opacity: 0.5 });
+  const catcher = new THREE.Mesh(new THREE.PlaneGeometry(18, 12), catcherMat);
+  catcher.rotation.x = -Math.PI / 2;
+  catcher.position.set(0, 0.002, 1);
+  catcher.receiveShadow = true;
+  photoGroup.add(catcher);
+  photoGroup.visible = false;
+  scene.add(photoGroup);
+  const loader = new THREE.TextureLoader();
+  const textures = new Map<string, THREE.Texture>();
+  const photoTexture = (url: string): THREE.Texture => {
+    let t = textures.get(url);
+    if (!t) {
+      t = loader.load(url);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 8;
+      textures.set(url, t);
+    }
+    return t;
+  };
+  // Warm the cache so the first switch is instant.
+  for (const l of Object.values(LOCATIONS)) if (l.image) photoTexture(l.image);
 
   // Lighting: hard key from upper front-left (casts the shadows that sell
   // the figures as solid), a cool rim from behind to separate them from the
@@ -295,10 +358,40 @@ export function buildArena(scene: THREE.Scene): Arena {
   );
   scene.add(dust);
 
+  let location: LocationId = 'studio';
+  let keyBase = 220;
+  const setLocation = (id: LocationId) => {
+    location = id;
+    const L = LOCATIONS[id];
+    group.visible = !L.image;
+    photoGroup.visible = !!L.image;
+    if (L.image) {
+      backMat.map = photoTexture(L.image);
+      backMat.needsUpdate = true;
+      // Put the photograph's horizon at the camera's eye height.
+      photo.position.y = EYE + L.horizon * BACK_H - BACK_H / 2;
+      catcherMat.opacity = L.shadow;
+    }
+    key.color.setHex(L.key[0]);
+    keyBase = L.key[1];
+    key.position.set(...L.keyPos);
+    rim.color.setHex(L.rim[0]);
+    rim.intensity = L.rim[1];
+    fill.color.setHex(L.sky);
+    fill.groundColor.setHex(L.ground);
+    fill.intensity = L.hemi;
+    lampGlow.visible = lampGlow2.visible = !L.image;
+    (dust.material as THREE.PointsMaterial).color.setHex(L.dust);
+  };
+
   return {
     group,
     key,
     dust,
+    get location() {
+      return location;
+    },
+    setLocation,
     update(time: number) {
       const p = geo.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < N; i++) {
@@ -310,9 +403,10 @@ export function buildArena(scene: THREE.Scene): Arena {
       p.needsUpdate = true;
       // Arc lamps never burn perfectly steady.
       const flicker = 1 + Math.sin(time * 37) * 0.012 + Math.sin(time * 91) * 0.008;
-      key.intensity = 220 * flicker * (1 - portrait * 0.45);
-      beauty.intensity = 140 * portrait * flicker;
-      back.intensity = 160 * portrait;
+      key.intensity = keyBase * flicker * (1 - portrait * 0.45);
+      const soft = photoGroup.visible ? 0.45 : 1;
+      beauty.intensity = 140 * portrait * flicker * soft;
+      back.intensity = 160 * portrait * soft;
     },
     setPortrait(amount: number) {
       portrait += (amount - portrait) * 0.05;
