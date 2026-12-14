@@ -2,7 +2,7 @@ import type { DataConnection, Peer as PeerT } from 'peerjs';
 import type { CharId } from '../roster';
 
 /** Bumped whenever the simulation changes, so mismatched builds refuse to play. */
-export const NET_VERSION = 2;
+export const NET_VERSION = 3;
 const PREFIX = 'tell-opengame-r';
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 

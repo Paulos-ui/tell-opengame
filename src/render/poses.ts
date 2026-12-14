@@ -231,9 +231,10 @@ export function targetPose(f: Fighter, time: number, out: Pose): { pose: Pose; s
     case 'attack': {
       const m = f.move!;
       const fr = f.frame;
+      const look = m.id === 'special' ? m.pose ?? 'heavy' : m.id;
       const [wind, hitP] =
-        m.id === 'strike' ? [P.strikeWind, P.strikeHit] :
-        m.id === 'sweep' ? [P.sweepWind, P.sweepHit] :
+        look === 'strike' ? [P.strikeWind, P.strikeHit] :
+        look === 'sweep' ? [P.sweepWind, P.sweepHit] :
         [P.heavyWind, P.heavyHit];
       if (fr < m.startup) {
         // Hold the wind-up, then snap into the hit just before it lands.

@@ -9,10 +9,12 @@ export interface Intent {
   sweep: boolean;
   parry: boolean;
   dash: boolean;
+  /** Spend a full meter on this fighter's power. */
+  special: boolean;
 }
 
 export const NO_INTENT: Intent = {
-  dir: 0, block: false, strike: false, heavy: false, sweep: false, parry: false, dash: false,
+  dir: 0, block: false, strike: false, heavy: false, sweep: false, parry: false, dash: false, special: false,
 };
 
 /** The vocabulary of decisions the habit model learns. */
@@ -54,7 +56,12 @@ export type SimEvent =
   | { type: 'ko'; who: 0 | 1 }
   | { type: 'roundStart'; round: number }
   | { type: 'roundEnd'; winner: 0 | 1 | -1; timeout: boolean }
-  | { type: 'matchEnd'; winner: 0 | 1 };
+  | { type: 'matchEnd'; winner: 0 | 1 }
+  | { type: 'special'; who: 0 | 1; kind: string }
+  | { type: 'shift'; who: 0 | 1 }
+  | { type: 'blink'; who: 0 | 1 }
+  | { type: 'drain'; who: 0 | 1; amount: number }
+  | { type: 'meter'; who: 0 | 1 };
 
 export function distBand(d: number): DistBand {
   if (d < 1.7) return 'close';

@@ -1,16 +1,16 @@
 import type { Intent } from '../sim/types';
 
-/** Intent as one small integer: 2 bits of direction, 6 button bits. */
+/** Intent as one small integer: 2 bits of direction, 7 button bits. */
 export function packIntent(i: Intent): number {
   const dir = i.dir === -1 ? 1 : i.dir === 1 ? 2 : 0;
-  return dir | (+i.block << 2) | (+i.strike << 3) | (+i.heavy << 4) | (+i.sweep << 5) | (+i.parry << 6) | (+i.dash << 7);
+  return dir | (+i.block << 2) | (+i.strike << 3) | (+i.heavy << 4) | (+i.sweep << 5) | (+i.parry << 6) | (+i.dash << 7) | (+i.special << 8);
 }
 
 export function unpackIntent(n: number): Intent {
   const d = n & 3;
   return {
     dir: d === 1 ? -1 : d === 2 ? 1 : 0,
-    block: !!(n & 4), strike: !!(n & 8), heavy: !!(n & 16), sweep: !!(n & 32), parry: !!(n & 64), dash: !!(n & 128),
+    block: !!(n & 4), strike: !!(n & 8), heavy: !!(n & 16), sweep: !!(n & 32), parry: !!(n & 64), dash: !!(n & 128), special: !!(n & 256),
   };
 }
 

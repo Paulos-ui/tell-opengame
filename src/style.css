@@ -86,6 +86,39 @@ kbd {
 }
 .vital.right .ruler-fill { transform-origin: right center; }
 .ruler-fill.hurt { background: #fff; }
+.power {
+  position: relative;
+  height: 7px;
+  margin-top: 4px;
+  width: 72%;
+  border: 1px solid rgba(233, 225, 207, 0.45);
+  background: rgba(10, 9, 8, 0.5);
+}
+.vital.right .power { margin-left: auto; }
+.power-fill {
+  position: absolute;
+  inset: 1px;
+  background: #c9a35c;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.2s ease-out;
+}
+.vital.right .power-fill { transform-origin: right center; }
+.power.full .power-fill { background: #ffd27a; box-shadow: 0 0 10px 2px rgba(255, 190, 90, 0.75); animation: power-pulse 0.9s ease-in-out infinite alternate; }
+.power-name {
+  position: absolute;
+  top: 9px;
+  left: 0;
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0.55;
+}
+.vital.right .power-name { left: auto; right: 0; }
+.power.full .power-name { opacity: 1; color: #ffd27a; }
+@keyframes power-pulse { from { filter: brightness(0.85); } to { filter: brightness(1.25); } }
+@media (prefers-reduced-motion: reduce) { .power.full .power-fill { animation: none; } }
 .ruler-ticks {
   position: absolute;
   inset: 0;
@@ -449,7 +482,7 @@ h1 {
 .note.small { font-size: 0.85rem; margin: -0.3em 0 0.6em; font-family: var(--type); font-style: normal; }
 
 /* character select */
-.roster { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 1em 0 1.2em; }
+.roster { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 1em 0 1.2em; }
 .roster .card {
   all: unset;
   box-sizing: border-box;

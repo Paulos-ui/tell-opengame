@@ -11,6 +11,13 @@ interface Materials {
   detail: THREE.Material;
   cloth: THREE.Material;
   glass: THREE.Material;
+  /** Human: shirt, trousers, hair. Alias the body when a look has none. */
+  top: THREE.Material;
+  legs: THREE.Material;
+  hair: THREE.Material;
+  /** Brass for the diving helmet; emissive for alien glow. */
+  brass: THREE.Material;
+  glow: THREE.Material;
 }
 
 /** Procedural surface: grain, stitching, brushed metal or glaze, drawn once per skin. */
@@ -74,6 +81,43 @@ function surface(skin: Skin, seed: number, stripes: boolean, stripeColor: number
     g.lineTo(N / 2, N);
     g.stroke();
     g.setLineDash([]);
+  } else if (skin === 'flesh') {
+    // Skin: soft blotches of warmth and fine pores, nothing that reads as a pattern.
+    for (let i = 0; i < 260; i++) {
+      const x = rnd() * N;
+      const y = rnd() * N;
+      const r = 8 + rnd() * 40;
+      const grad = g.createRadialGradient(x, y, 0, x, y, r);
+      const warm = rnd() < 0.5;
+      grad.addColorStop(0, warm ? `rgba(200,90,80,${0.03 + rnd() * 0.04})` : `rgba(120,90,70,${0.02 + rnd() * 0.03})`);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grad;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 5000; i++) {
+      g.fillStyle = `rgba(90,60,50,${0.04 + rnd() * 0.05})`;
+      g.fillRect(rnd() * N, rnd() * N, 1, 1);
+    }
+  } else if (skin === 'chitin') {
+    // Overlapping hexagonal plates.
+    const R = 22;
+    for (let row = -1; row < N / (R * 1.5) + 1; row++) {
+      for (let col = -1; col < N / (R * 1.73) + 1; col++) {
+        const cx = col * R * 1.73 + (row % 2 ? R * 0.87 : 0);
+        const cy = row * R * 1.5;
+        g.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + Math.PI / 6;
+          g.lineTo(cx + Math.cos(a) * R * 0.94, cy + Math.sin(a) * R * 0.94);
+        }
+        g.closePath();
+        g.fillStyle = `rgba(20,40,40,${0.05 + rnd() * 0.12})`;
+        g.fill();
+        g.strokeStyle = 'rgba(10,20,20,0.45)';
+        g.lineWidth = 2;
+        g.stroke();
+      }
+    }
   } else {
     // Porcelain and bone: fine crazing in the glaze.
     for (let i = 0; i < 90; i++) {
@@ -109,7 +153,7 @@ function materials(look: Look): Materials {
   const [body, joint, accent, detail] = look.colors;
   const skin = look.skin;
   const metal = skin === 'brass' || skin === 'iron';
-  const rough = skin === 'porcelain' ? 0.24 : skin === 'bone' ? 0.42 : metal ? 0.32 : skin === 'wood' ? 0.48 : 0.7;
+  const rough = skin === 'porcelain' ? 0.24 : skin === 'bone' ? 0.42 : metal ? 0.32 : skin === 'wood' ? 0.48 : skin === 'flesh' ? 0.55 : skin === 'chitin' ? 0.3 : 0.7;
   const stripes = look.extras.includes('stripes');
   const seed = look.head.length * 977 + Math.round(look.scale * 100);
   const map = surface(skin, seed, stripes, accent);
@@ -118,14 +162,39 @@ function materials(look: Look): Materials {
   bump.colorSpace = THREE.NoColorSpace;
   const fabric = skin === 'leather' || skin === 'linen';
   const lacquer = skin === 'wood' || skin === 'porcelain' || skin === 'bone';
-  return {
-    body: new THREE.MeshPhysicalMaterial({
+  const cloth = (c: number | undefined, sheen = 0.7) => c === undefined ? null :
+    new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.82, metalness: 0, sheen, sheenRoughness: 0.55, sheenColor: new THREE.Color(c).lerp(new THREE.Color(0xffffff), 0.35), bumpMap: weave, bumpScale: 0.8 });
+  const weave = surface('linen', seed + 7, false, accent);
+  weave.colorSpace = THREE.NoColorSpace;
+  let bodyMat: THREE.MeshPhysicalMaterial;
+  if (skin === 'flesh') {
+    // Skin: a soft sheen for the fine hairs and a faint oily coat.
+    bodyMat = new THREE.MeshPhysicalMaterial({
+      color: body, map, bumpMap: bump, bumpScale: 0.35, roughness: rough, metalness: 0,
+      sheen: 0.35, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xffd6c4), clearcoat: 0.08, clearcoatRoughness: 0.5,
+    });
+  } else if (skin === 'chitin') {
+    // Alien shell: wet clearcoat over thin-film colour that shifts with the angle.
+    bodyMat = new THREE.MeshPhysicalMaterial({
+      color: body, map, bumpMap: bump, bumpScale: 1.6, roughness: rough, metalness: 0.15,
+      clearcoat: 1, clearcoatRoughness: 0.12, iridescence: 1, iridescenceIOR: 1.35, iridescenceThicknessRange: [180, 620],
+    });
+  } else {
+    bodyMat = new THREE.MeshPhysicalMaterial({
       color: body, map, bumpMap: bump, bumpScale: metal ? 0.6 : 1.4,
       roughness: rough, metalness: metal ? 0.9 : 0.02,
       clearcoat: lacquer ? (skin === 'porcelain' ? 0.9 : 0.55) : metal ? 0.35 : 0,
       clearcoatRoughness: skin === 'porcelain' ? 0.06 : 0.22,
       sheen: fabric ? 0.6 : 0, sheenRoughness: 0.55, sheenColor: new THREE.Color(body).lerp(new THREE.Color(0xffffff), 0.4),
-    }),
+    });
+  }
+  return {
+    body: bodyMat,
+    top: cloth(look.top) ?? bodyMat,
+    legs: cloth(look.legs) ?? bodyMat,
+    hair: look.hair === undefined ? bodyMat : new THREE.MeshPhysicalMaterial({ color: look.hair, roughness: 0.5, sheen: 1, sheenRoughness: 0.3, sheenColor: new THREE.Color(look.hair).lerp(new THREE.Color(0xffffff), 0.5), bumpMap: weave, bumpScale: 1.2 }),
+    brass: new THREE.MeshPhysicalMaterial({ color: 0xc9a35c, roughness: 0.28, metalness: 0.92, clearcoat: 0.4, bumpMap: bump, bumpScale: 0.4 }),
+    glow: new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 2.2, roughness: 0.4 }),
     joint: new THREE.MeshPhysicalMaterial({
       color: joint, roughness: metal ? 0.24 : 0.36, metalness: metal || look.head === 'camera' ? 0.9 : 0.05,
       clearcoat: lacquer ? 0.7 : 0.2, clearcoatRoughness: 0.15,
@@ -198,7 +267,16 @@ export class Mannequin {
 
   constructor(readonly look: Look, override?: THREE.Material) {
     const M = materials(look);
-    if (override) M.body = M.joint = M.accent = M.detail = M.cloth = M.glass = override;
+    if (override) M.body = M.joint = M.accent = M.detail = M.cloth = M.glass = M.top = M.legs = M.hair = M.brass = M.glow = override;
+    const human = look.body === 'human';
+    const alien = look.body === 'alien';
+    // Humans hide their joints inside clothes and muscle: each ball takes the
+    // material of the region around it.
+    const torsoM = human ? M.top : M.body;
+    const legM = human ? M.legs : M.body;
+    const jTorso = human ? M.top : M.joint;
+    const jLeg = human ? M.legs : M.joint;
+    const jArm = human ? M.body : M.joint;
     const has = (e: Extra) => look.extras.includes(e);
     const b = look.build;
     const sh = look.shoulders;
@@ -215,21 +293,21 @@ export class Mannequin {
 
     // ---- pelvis and torso
     const hips = node('hips', this.root, 0, 0.95, 0);
-    hips.add(egg(0.13 * b, 0.11, 0.17 * Math.max(1, b * 0.9), M.body));
+    hips.add(egg(0.13 * b, 0.11, 0.17 * Math.max(1, b * 0.9), legM));
     const spine = node('spine', hips, 0, 0.07, 0);
-    spine.add(ball(0.072 * b, M.joint));
-    const waist = taper(0.22, 0.1 * b, 0.085 * b, M.body);
+    spine.add(ball(0.072 * b, jTorso));
+    const waist = taper(0.22, 0.1 * b, 0.085 * b, torsoM);
     waist.rotation.z = Math.PI;
     spine.add(waist);
     const chest = node('chest', spine, 0, 0.2, 0);
-    const torso = egg(0.145 * b, 0.21, 0.2 * sh * Math.max(1, b * 0.92), M.body);
+    const torso = egg(0.145 * b, 0.21, 0.2 * sh * Math.max(1, b * 0.92), torsoM);
     torso.position.y = 0.15;
     chest.add(torso);
     // Pectoral / breastplate shaping.
-    const plate = egg(0.12 * b, 0.12, 0.17 * sh, look.skin === 'brass' ? M.joint : M.body);
+    const plate = egg(0.12 * b, 0.12, 0.17 * sh, look.skin === 'brass' ? M.joint : torsoM);
     plate.position.set(0.05 * b, 0.21, 0);
     chest.add(plate);
-    const neck = seg(0.12, 0.036 * Math.max(1, b * 0.9), M.joint, false);
+    const neck = seg(0.12, 0.036 * Math.max(1, b * 0.9), human || alien ? M.body : M.joint, false);
     neck.position.y += 0.3;
     chest.add(neck);
     const head = node('head', chest, 0, 0.4, 0);
@@ -303,13 +381,25 @@ export class Mannequin {
       chest.add(gear2);
     }
 
+    if (has('shawl')) {
+      const shawl = lathe([[0.0, 0.42], [0.09, 0.4], [0.19 * sh, 0.32], [0.24 * sh, 0.2], [0.22 * sh, 0.1]], M.cloth);
+      shawl.scale.x = 0.75 * b;
+      chest.add(shawl);
+    }
+    if (has('glow')) {
+      // Bioluminescent seams down the chest and along each forearm.
+      const seam = mesh(new THREE.CapsuleGeometry(0.012, 0.3, 4, 8), M.glow);
+      seam.position.set(0.14 * b, 0.12, 0);
+      chest.add(seam);
+    }
+
     // ---- limbs
     for (const side of ['N', 'F'] as const) {
       const z = (side === 'N' ? 0.21 : -0.21) * sh;
       const shoulder = new THREE.Group();
       shoulder.position.set(0, 0.27, z);
       chest.add(shoulder);
-      shoulder.add(ball(0.062 * b, M.joint));
+      shoulder.add(ball(0.062 * b, jTorso));
       if (has('epaulettes')) {
         const ep = cyl(0.075, 0.06, 0.03, M.detail);
         ep.position.y = 0.06;
@@ -319,9 +409,9 @@ export class Mannequin {
         shoulder.add(fringe);
       }
       const ua = node(`uArm${side}`, shoulder, 0, 0, 0);
-      ua.add(taper(0.3, 0.06 * b, 0.049 * b, M.body));
+      ua.add(taper(0.3, 0.06 * b, 0.049 * b, torsoM));
       const fa = node(`fArm${side}`, ua, 0, -0.3, 0);
-      fa.add(ball(0.05 * b, M.joint));
+      fa.add(ball(0.05 * b, jArm));
       fa.add(taper(0.27, 0.05 * b, 0.039 * b, M.body));
       if (has('gloves')) {
         const glove = egg(0.075, 0.08, 0.065, M.accent);
@@ -330,6 +420,14 @@ export class Mannequin {
         const cuff = cyl(0.05, 0.055, 0.04, M.detail);
         cuff.position.y = -0.245;
         fa.add(cuff);
+      } else if (alien) {
+        // Long, narrow hands with a darker palm.
+        const hand = egg(0.03, 0.115, 0.024, M.body);
+        hand.position.y = -0.34;
+        fa.add(hand);
+        const palm = egg(0.026, 0.05, 0.02, M.joint);
+        palm.position.set(0.006, -0.31, 0);
+        fa.add(palm);
       } else {
         const hand = egg(0.045, 0.068, 0.03, M.body);
         hand.position.y = -0.3;
@@ -340,14 +438,19 @@ export class Mannequin {
         fa.add(thumb);
       }
 
+      if (has('glow')) {
+        const s2 = mesh(new THREE.CapsuleGeometry(0.008, 0.2, 4, 8), M.glow);
+        s2.position.set(0.035 * b, -0.15, 0);
+        fa.add(s2);
+      }
       const hz = (side === 'N' ? 0.095 : -0.095) * Math.max(1, b * 0.85);
       const th = node(`thigh${side}`, hips, 0, -0.06, hz);
-      th.add(ball(0.078 * b, M.joint));
-      th.add(taper(0.44, 0.086 * b, 0.064 * b, M.body));
+      th.add(ball(0.078 * b, jLeg));
+      th.add(taper(0.44, 0.086 * b, 0.064 * b, legM));
       const shin = node(`shin${side}`, th, 0, -0.44, 0);
-      shin.add(ball(0.064 * b, M.joint));
-      shin.add(taper(0.42, 0.066 * b, 0.047 * b, M.body));
-      const foot = mesh(new THREE.CapsuleGeometry(0.042, 0.13, 6, 16), look.skin === 'wood' || look.skin === 'porcelain' || look.skin === 'bone' ? M.body : M.accent);
+      shin.add(ball(0.064 * b, jLeg));
+      shin.add(taper(0.42, 0.066 * b, 0.047 * b, legM));
+      const foot = mesh(new THREE.CapsuleGeometry(0.042, 0.13, 6, 16), human ? M.detail : look.skin === 'wood' || look.skin === 'porcelain' || look.skin === 'bone' || alien ? M.body : M.accent);
       foot.rotation.z = Math.PI / 2;
       foot.position.set(0.05, -0.45, 0);
       shin.add(foot);
@@ -388,8 +491,62 @@ export class Mannequin {
       return;
     }
 
+    if (look.head === 'alien') {
+      // A long cranium swept back, a narrow jaw and two great dark eyes.
+      const cranium = egg(0.12, 0.2, 0.105, M.body);
+      cranium.rotation.z = 0.55;
+      add(cranium, -0.05, 0.16, 0);
+      const face = egg(0.07, 0.1, 0.075, M.body);
+      add(face, 0.05, 0.05, 0);
+      add(egg(0.03, 0.035, 0.03, M.body), 0.08, -0.03, 0);
+      for (const z of [0.042, -0.042]) {
+        const eye = egg(0.022, 0.036, 0.03, M.glass);
+        eye.rotation.x = z > 0 ? -0.35 : 0.35;
+        eye.rotation.z = -0.25;
+        add(eye, 0.1, 0.08, z);
+      }
+      if (has('crest')) {
+        for (let i = 0; i < 3; i++) {
+          const fin = mesh(new THREE.ConeGeometry(0.018, 0.12 - i * 0.02, 8), i === 0 ? M.glow : M.joint);
+          fin.rotation.z = 1.1 + i * 0.15;
+          add(fin, -0.14 - i * 0.04, 0.28 - i * 0.05, 0);
+        }
+      }
+      return;
+    }
+    if (look.head === 'diving') {
+      // A copper-and-brass diving helmet: a great dome with three portholes.
+      add(ball(0.18, M.brass), 0, 0.09, 0);
+      const collar = cyl(0.16, 0.2, 0.06, M.brass);
+      add(collar, 0, -0.06, 0);
+      for (const [y, z, ry] of [[0.09, 0, 0], [0.09, 0.12, 0.9], [0.09, -0.12, -0.9]] as const) {
+        const port = cyl(0.05, 0.05, 0.03, M.brass);
+        port.rotation.z = Math.PI / 2;
+        port.rotation.y = ry;
+        add(port, Math.cos(ry) * 0.17, y, z);
+        const pane = ball(0.042, M.glass);
+        pane.scale.x = 0.3;
+        pane.rotation.y = ry;
+        add(pane, Math.cos(ry) * 0.185, y, z);
+      }
+      for (const z of [0.1, -0.1]) add(ball(0.018, M.brass), -0.05, -0.04, z);
+      return;
+    }
+
+    const human = look.body === 'human';
     const skull = egg(0.1, 0.13, 0.095, M.body);
     add(skull, 0.01, 0.08, 0);
+    if (human) {
+      // Eyes, ears and brows, so the face reads as a person at fighting distance.
+      for (const z of [0.036, -0.036]) {
+        add(egg(0.012, 0.009, 0.014, M.glass), 0.096, 0.1, z);
+        add(egg(0.02, 0.03, 0.012, M.body), -0.005, 0.08, z * 2.65);
+        const brow = egg(0.008, 0.006, 0.024, M.hair);
+        add(brow, 0.103, 0.123, z);
+      }
+      const lips = egg(0.01, 0.008, 0.026, M.joint);
+      add(lips, 0.098, 0.02, 0);
+    }
     // A suggestion of brow and nose so the profile reads in silhouette.
     const brow = egg(0.03, 0.022, 0.07, M.body);
     add(brow, 0.09, 0.12, 0);
@@ -457,8 +614,38 @@ export class Mannequin {
         add(peak, 0.1, 0.135, 0);
         break;
       }
+      case 'crop': {
+        // Close-cropped hair over the crown and the back of the head.
+        const hair = ball(0.106, M.hair);
+        hair.scale.set(1, 0.72, 1.02);
+        add(hair, -0.008, 0.125, 0);
+        break;
+      }
+      case 'bun': {
+        const hair = ball(0.108, M.hair);
+        hair.scale.set(1, 0.78, 1.04);
+        add(hair, -0.01, 0.12, 0);
+        add(ball(0.06, M.hair), -0.1, 0.17, 0);
+        break;
+      }
+      case 'veil': {
+        const hair = ball(0.106, M.hair);
+        hair.scale.set(1, 0.75, 1.03);
+        add(hair, -0.01, 0.12, 0);
+        const veil = lathe([[0.0, 0.26], [0.07, 0.25], [0.12, 0.18], [0.13, 0.05], [0.14, -0.08], [0.18, -0.16]], M.cloth);
+        veil.rotation.z = 0.12;
+        add(veil, -0.03, 0.0, 0);
+        add(cyl(0.11, 0.11, 0.018, M.detail), -0.005, 0.2, 0);
+        break;
+      }
       case 'egg':
         break;
+    }
+    // Hair showing beneath a hat.
+    if (human && look.hair !== undefined && (look.head === 'bowler' || look.head === 'cap' || look.head === 'tophat')) {
+      const hair = ball(0.1, M.hair);
+      hair.scale.set(0.9, 0.7, 1.02);
+      add(hair, -0.03, 0.09, 0);
     }
     if (has('moustache')) {
       for (const z of [0.025, -0.025]) {

@@ -51,6 +51,12 @@
 - Fighters stay procedural (they must animate from the sim) but use MeshPhysicalMaterial with clearcoat, sheen and bump, and fuller colour palettes.
 - Three seamless floor textures were also made but are not used: the ground in the backdrops matched better.
 
+## 2026-12-14 — Powers, new bodies, new fighters
+- One power per fighter, paid for with a meter that only fills through contact (so turtling earns nothing). Powers are frame data plus a small hook each, inside the deterministic sim, so lockstep online still holds; NET_VERSION is 3 because the intent gained a bit.
+- "Home ground": a landed power moves the fight to the user's location (a 10% damage bonus there). This makes a location change part of play rather than decoration, and it costs nothing to render: the arenas already exist.
+- Bodies: the procedural rig stays (animation comes from the sim's poses), but humans now get flesh, faces, hair and clothes by giving each joint the material of the region around it; the alien gets long limbs, a swept cranium and an iridescent clearcoat shell.
+- Four new fighters (Visitor, Molly Quill, Madame Ostrova, Ezra Vane); two open at start so the new bodies are visible at once.
+
 ## Open
 - TURN relay for strict networks (would need a paid or self-hosted server).
 - Gamepad support (optional in the rules).

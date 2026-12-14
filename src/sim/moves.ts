@@ -8,7 +8,7 @@
 //   block   beats strike and heavy
 //   parry   beats any attack if timed, loses badly if it whiffs
 
-export type MoveId = 'strike' | 'heavy' | 'sweep' | 'riposte';
+export type MoveId = 'strike' | 'heavy' | 'sweep' | 'riposte' | 'special';
 export type Height = 'high' | 'mid' | 'low';
 
 export interface MoveDef {
@@ -32,9 +32,13 @@ export interface MoveDef {
   lowArmor?: [number, number];
   /** Forward travel spread across startup + active frames. */
   lunge: number;
+  /** Frames (inclusive) during which every non-parry hit is absorbed at half damage. */
+  armor?: [number, number];
+  /** Which basic animation a special borrows. */
+  pose?: 'strike' | 'heavy' | 'sweep';
 }
 
-export const MOVES: Record<MoveId, MoveDef> = {
+export const MOVES: Record<Exclude<MoveId, 'special'>, MoveDef> = {
   strike: {
     id: 'strike', startup: 6, active: 3, recovery: 11, damage: 7, chip: 0,
     reach: 1.45, height: 'high', hitstun: 15, blockstun: 9, knockback: 0.35, hitstop: 5,

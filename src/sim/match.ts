@@ -1,6 +1,7 @@
 import { Fighter } from './fighter';
 import { BODY_GAP, PARRY, ROUND_SECONDS, WALL } from './moves';
 import { BASE_STATS, type FighterStats } from './stats';
+import { HOME_BONUS, METER_GAIN, SURGE } from './specials';
 import { NO_INTENT, type Intent, type SimEvent } from './types';
 
 export type Phase = 'intro' | 'fight' | 'roundOver' | 'matchOver';
@@ -27,11 +28,19 @@ export class Match {
   wins: [number, number] = [0, 0];
   timer = ROUND_SECONDS * 60;
   roundWinner: 0 | 1 | -1 = -1;
+  /** Whose home ground the fight is on: -1 for the neutral arena. */
+  ground: 0 | 1 | -1 = -1;
   events: SimEvent[] = [];
   private realFrame = 0;
 
   constructor(stats: [FighterStats, FighterStats] = [BASE_STATS, BASE_STATS]) {
     this.fighters = [new Fighter(0, -START_X, stats[0]), new Fighter(1, START_X, stats[1])];
+    // `copy` takes the other fighter's power; two copies settle on a haymaker.
+    const [a, b] = this.fighters;
+    const ka = a.special === 'copy' ? (b.special === 'copy' ? 'haymaker' : b.special) : a.special;
+    const kb = b.special === 'copy' ? (a.special === 'copy' ? 'haymaker' : a.special) : b.special;
+    if (ka !== a.special) a.setSpecial(ka);
+    if (kb !== b.special) b.setSpecial(kb);
     this.events.push({ type: 'roundStart', round: 1 });
   }
 
@@ -73,7 +82,15 @@ export class Match {
     const order = Math.sign(b.x - a.x) || 1;
     a.update(i0, b, this.tick, this.events);
     b.update(i1, a, this.tick, this.events);
-    this.separate(order);
+    // A blink swaps sides on purpose: separate from where they are now.
+    this.separate(a.teleported || b.teleported ? Math.sign(b.x - a.x) || 1 : order);
+    a.teleported = b.teleported = false;
+    for (const f of this.fighters) {
+      if (f.claimGround) {
+        f.claimGround = false;
+        this.claim(f.id);
+      }
+    }
     if (live) this.resolveHits();
 
     if (live) {
@@ -106,6 +123,18 @@ export class Match {
     }
   }
 
+  /** Move the fight onto `who`'s home ground. */
+  private claim(who: 0 | 1): void {
+    if (this.ground === who) return;
+    this.ground = who;
+    this.events.push({ type: 'shift', who });
+  }
+
+  /** Outgoing damage multiplier from powers and ground. */
+  private scale(att: Fighter): number {
+    return (att.surge > 0 ? SURGE.power : 1) * (this.ground === att.id ? HOME_BONUS : 1);
+  }
+
   private resolveHits(): void {
     const [a, b] = this.fighters;
     // Resolve both directions against the same pre-hit state so trades work.
@@ -125,7 +154,10 @@ export class Match {
       return () => {
         att.attackResult = 'parried';
         att.getParried();
+        const caught = def.mirror;
         def.startMove(def.moves.riposte, this.events);
+        def.gainMeter(METER_GAIN.parry, this.events);
+        if (caught) this.claim(def.id);
         def.facing = att.x > def.x ? 1 : -1;
         this.hitstop = Math.max(this.hitstop, PARRY.hitstop);
         this.slowmo = 36;
@@ -137,6 +169,8 @@ export class Match {
       return () => {
         att.attackResult = 'blocked';
         def.takeBlock(m);
+        if (m.id !== 'special') att.gainMeter(METER_GAIN.blocked, this.events);
+        def.gainMeter(METER_GAIN.blocking, this.events);
         att.pushBack(m.knockback * 0.4, 8);
         this.hitstop = Math.max(this.hitstop, Math.ceil(m.hitstop * 0.6));
         this.events.push({ type: 'block', who: def.id, move: m.id, x });
@@ -146,13 +180,39 @@ export class Match {
       return () => {
         att.attackResult = 'armored';
         def.hp = Math.max(0, def.hp - def.hurt(m.damage / 2));
+        def.gainMeter(METER_GAIN.armor, this.events);
         this.hitstop = Math.max(this.hitstop, 4);
+        this.events.push({ type: 'armor', who: def.id, x });
+      };
+    }
+    if (def.fullArmor) {
+      return () => {
+        att.attackResult = 'armored';
+        def.hp = Math.max(0, def.hp - def.hurt((m.damage * this.scale(att)) / 2));
+        def.gainMeter(METER_GAIN.armor, this.events);
+        this.hitstop = Math.max(this.hitstop, 5);
         this.events.push({ type: 'armor', who: def.id, x });
       };
     }
     return () => {
       att.attackResult = 'hit';
-      const damage = def.takeHit(m);
+      const special = m.id === 'special';
+      const damage = def.takeHit(m, this.scale(att));
+      if (!special) att.gainMeter(METER_GAIN.hitLanded, this.events);
+      def.gainMeter(METER_GAIN.hitTaken, this.events);
+      if (special) {
+        if (att.special === 'drain') {
+          const healed = Math.min(att.maxHp - att.hp, damage);
+          att.hp += healed;
+          this.events.push({ type: 'drain', who: att.id, amount: healed });
+        }
+        if (att.special === 'tractor') {
+          // Reel the opponent in to arm's length, then hold them there.
+          def.x = Math.max(-WALL, Math.min(WALL, att.x + att.facing * 0.85));
+          def.pushBack(0, 0);
+        }
+        this.claim(att.id);
+      }
       this.hitstop = Math.max(this.hitstop, m.hitstop);
       this.events.push({ type: 'hit', who: def.id, move: m.id, damage, x });
       if (m.knockdown) this.events.push({ type: 'knockdown', who: def.id });

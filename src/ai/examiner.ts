@@ -119,6 +119,13 @@ export class Examiner {
 
     if (!me.actionable) return NO_INTENT;
 
+    // Spend a full meter when the power can reach, sooner the sharper it is.
+    if (me.meterFull) {
+      const sp = me.moves.special;
+      const inRange = me.special === 'mirror' || me.special === 'surge' ? dist < 2.6 : dist <= sp.reach + 0.1;
+      if (inRange && this.rng() < 0.03 + this.skill * 0.05) return { ...NO_INTENT, special: true };
+    }
+
     // 2. Punish what it has (belatedly) seen.
     const seen = this.perceive(match);
     if (seen) {

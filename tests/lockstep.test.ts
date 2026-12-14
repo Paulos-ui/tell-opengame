@@ -13,7 +13,7 @@ function randomIntent(r: () => number): Intent {
   const x = r();
   return {
     dir: r() < 0.3 ? -1 : r() < 0.6 ? 1 : 0, block: r() < 0.1,
-    strike: x < 0.06, heavy: x > 0.06 && x < 0.09, sweep: x > 0.09 && x < 0.12, parry: x > 0.12 && x < 0.14, dash: x > 0.14 && x < 0.16,
+    strike: x < 0.06, heavy: x > 0.06 && x < 0.09, sweep: x > 0.09 && x < 0.12, parry: x > 0.12 && x < 0.14, dash: x > 0.14 && x < 0.16, special: x > 0.16 && x < 0.18,
   };
 }
 

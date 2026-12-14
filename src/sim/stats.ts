@@ -1,4 +1,5 @@
 import { MOVES, PARRY, type MoveDef, type MoveId } from './moves';
+import { specialMove, type SpecialKind } from './specials';
 
 /**
  * A fighter's physical make-up. Every value is a modifier on the shared frame
@@ -22,16 +23,19 @@ export interface FighterStats {
   quick: number;
   /** Extra frames on the end of the parry window. */
   parry: number;
+  /** The power a full meter buys. */
+  special: SpecialKind;
 }
 
 export const BASE_STATS: FighterStats = {
-  hp: 100, power: 1, toughness: 1, walk: 1, dash: 1, reach: 1, quick: 0, parry: 0,
+  hp: 100, power: 1, toughness: 1, walk: 1, dash: 1, reach: 1, quick: 0, parry: 0, special: 'haymaker',
 };
 
-export function buildMoves(s: FighterStats): Record<MoveId, MoveDef> {
+export function buildMoves(s: FighterStats, special: SpecialKind = s.special): Record<MoveId, MoveDef> {
   const out = {} as Record<MoveId, MoveDef>;
-  for (const id of Object.keys(MOVES) as MoveId[]) {
-    const m = MOVES[id];
+  const all = { ...MOVES, special: specialMove(special) } as Record<MoveId, MoveDef>;
+  for (const id of Object.keys(all) as MoveId[]) {
+    const m = all[id];
     out[id] = {
       ...m,
       damage: Math.round(m.damage * s.power),

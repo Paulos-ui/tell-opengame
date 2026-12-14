@@ -20,6 +20,8 @@ export interface CaptionOpts {
 export class Hud {
   private root = $('hud');
   private hp = [$('hp0'), $('hp1')];
+  private power = [$('mt0'), $('mt1')];
+  private powerName = [$('pw0'), $('pw1')];
   private wins = [$('wins0'), $('wins1')];
   private watch = $('watch') as unknown as SVGSVGElement;
   private watchHand = $('watch-hand') as unknown as SVGLineElement;
@@ -100,6 +102,16 @@ export class Hud {
       window.setTimeout(() => el.classList.remove('hurt'), 120);
     }
     this.lastHp[i] = hp;
+  }
+
+  /** The power meter under each health bar; `label` names the power, `key` how to fire it. */
+  setPowerName(i: 0 | 1, label: string): void {
+    this.powerName[i].textContent = label;
+  }
+
+  setMeter(i: 0 | 1, meter: number): void {
+    this.power[i].style.transform = `scaleX(${Math.min(1, meter / 100)})`;
+    this.power[i].parentElement!.classList.toggle('full', meter >= 100);
   }
 
   resetHp(): void {

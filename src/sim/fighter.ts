@@ -1,12 +1,14 @@
-import { DASH, KNOCKDOWN_FRAMES, PARRY, WALK_SPEED, moveTotal, type MoveDef, type MoveId } from './moves';
+import { DASH, KNOCKDOWN_FRAMES, PARRY, WALK_SPEED, WALL, moveTotal, type MoveDef, type MoveId } from './moves';
 import { BASE_STATS, buildMoves, parryWindow, type FighterStats } from './stats';
+import { METER_MAX, MIRROR, SURGE, type SpecialKind } from './specials';
 import { distBand, type ActionId, type Intent, type SimEvent, type StateKind, type Trigger } from './types';
 
-type Buffered = 'strike' | 'heavy' | 'sweep' | 'parry' | 'dash';
+type Buffered = 'strike' | 'heavy' | 'sweep' | 'parry' | 'dash' | 'special';
 
 const BUFFER_FRAMES = 6;
 const WALK_LOG_FRAMES = 6;
 const WAIT_LOG_FRAMES = 45;
+const WALL_LIMIT = WALL - 0.05;
 
 export type AttackResult = 'none' | 'hit' | 'blocked' | 'parried' | 'armored';
 
@@ -15,7 +17,19 @@ export class Fighter {
   facing: 1 | -1;
   hp: number;
   readonly maxHp: number;
-  readonly moves: Record<MoveId, MoveDef>;
+  moves: Record<MoveId, MoveDef>;
+  /** The power this fighter's meter buys (after `copy` is resolved). */
+  special: SpecialKind;
+  /** 0–100; full buys the special. Kept between rounds. */
+  meter = 0;
+  /** Frames of `surge` left. */
+  surge = 0;
+  /** True while the current parry stance is the `mirror` power. */
+  mirror = false;
+  /** Set on the frame a `blink` relocates the fighter. */
+  teleported = false;
+  /** Set when a power that needs no contact (surge) claims the ground. */
+  claimGround = false;
   private readonly parryWin: [number, number];
   state: StateKind = 'idle';
   /** Frames spent in the current state. */
@@ -42,6 +56,7 @@ export class Fighter {
   constructor(readonly id: 0 | 1, x: number, readonly stats: FighterStats = BASE_STATS) {
     this.x = x;
     this.maxHp = this.hp = stats.hp;
+    this.special = stats.special;
     this.moves = buildMoves(stats);
     this.parryWin = parryWindow(stats);
     this.facing = id === 0 ? 1 : -1;
@@ -60,6 +75,31 @@ export class Fighter {
     this.wasActionable = true;
     this.walkLogged = false;
     this.waitLogged = false;
+    this.surge = 0;
+    this.mirror = false;
+  }
+
+  /** Swap in another power (used by `copy`). */
+  setSpecial(kind: SpecialKind): void {
+    this.special = kind;
+    this.moves = buildMoves(this.stats, kind);
+  }
+
+  get meterFull(): boolean {
+    return this.meter >= METER_MAX;
+  }
+
+  gainMeter(n: number, events: SimEvent[]): void {
+    if (this.meterFull) return;
+    this.meter = Math.min(METER_MAX, this.meter + n);
+    if (this.meterFull) events.push({ type: 'meter', who: this.id });
+  }
+
+  /** Absorbs any non-parry hit (the `quake` power). */
+  get fullArmor(): boolean {
+    const m = this.move;
+    if (this.state !== 'attack' || !m?.armor) return false;
+    return this.frame >= m.armor[0] && this.frame <= m.armor[1];
   }
 
   get actionable(): boolean {
@@ -87,7 +127,8 @@ export class Fighter {
   }
 
   get parryActive(): boolean {
-    return this.state === 'parry' && this.frame >= this.parryWin[0] && this.frame <= this.parryWin[1];
+    const w = this.mirror ? MIRROR.window : this.parryWin;
+    return this.state === 'parry' && this.frame >= w[0] && this.frame <= w[1];
   }
 
   enter(state: StateKind): void {
@@ -110,14 +151,16 @@ export class Fighter {
     }
     this.wasActionable = actionable;
 
+    if (this.surge > 0) this.surge--;
     if (actionable) this.think(intent, opp, tick, events);
     this.advance(events);
+    this.blink(opp, events);
     this.applyKnockback();
   }
 
   private bufferInputs(i: Intent): void {
     const pressed: Buffered | null =
-      i.parry ? 'parry' : i.heavy ? 'heavy' : i.sweep ? 'sweep' : i.strike ? 'strike' : i.dash ? 'dash' : null;
+      i.special ? 'special' : i.parry ? 'parry' : i.heavy ? 'heavy' : i.sweep ? 'sweep' : i.strike ? 'strike' : i.dash ? 'dash' : null;
     if (pressed) this.buffer = { action: pressed, ttl: BUFFER_FRAMES };
     else if (this.buffer && --this.buffer.ttl <= 0) this.buffer = null;
   }
@@ -138,6 +181,18 @@ export class Fighter {
     const b = this.buffer;
     if (b) {
       this.buffer = null;
+      if (b.action === 'special') {
+        if (!this.meterFull) return;
+        this.meter = 0;
+        events.push({ type: 'special', who: this.id, kind: this.special });
+        if (this.special === 'mirror') {
+          this.mirror = true;
+          this.enter('parry');
+        } else {
+          this.startMove(this.moves.special, events);
+        }
+        return;
+      }
       if (b.action === 'parry') {
         this.decide('parry', opp, tick, events);
         this.enter('parry');
@@ -188,6 +243,7 @@ export class Fighter {
   }
 
   startMove(m: MoveDef, events: SimEvent[]): void {
+    this.mirror = false;
     this.move = m;
     this.attackResult = 'none';
     this.enter('attack');
@@ -204,7 +260,7 @@ export class Fighter {
     this.frame++;
     switch (this.state) {
       case 'walk':
-        this.x += this.walkDir * WALK_SPEED * this.stats.walk * (this.walkDir === this.facing ? 1 : 0.85);
+        this.x += this.walkDir * WALK_SPEED * this.stats.walk * (this.surge > 0 ? SURGE.walk : 1) * (this.walkDir === this.facing ? 1 : 0.85);
         break;
       case 'dash': {
         // Move by the change in eased progress so collisions can stop the dash.
@@ -218,15 +274,22 @@ export class Fighter {
         const m = this.move!;
         const travel = m.startup + m.active;
         if (this.frame <= travel) this.x += this.facing * (m.lunge / travel);
+        if (m.id === 'special' && this.special === 'surge' && this.frame === m.startup) {
+          this.surge = SURGE.frames;
+          this.claimGround = true;
+        }
         if (this.frame >= moveTotal(m)) {
           const r = this.attackResult;
-          if (r === 'none') events.push({ type: 'whiff', who: this.id, move: m.id });
+          if (r === 'none' && m.active > 0) events.push({ type: 'whiff', who: this.id, move: m.id });
           this.regain(r === 'hit' || r === 'armored' ? 'afterLanding' : r === 'blocked' ? 'afterBlocked' : r === 'parried' ? 'afterWhiff' : m.id === 'riposte' ? 'afterParry' : 'afterWhiff');
         }
         break;
       }
       case 'parry':
-        if (this.frame >= PARRY.total + this.stats.parry) this.enter('parryWhiff');
+        if (this.frame >= (this.mirror ? MIRROR.total : PARRY.total + this.stats.parry)) {
+          this.enter(this.mirror ? 'idle' : 'parryWhiff');
+          this.mirror = false;
+        }
         break;
       case 'parryWhiff':
         if (this.frame >= PARRY.whiffRecovery) this.regain('afterWhiff');
@@ -248,6 +311,18 @@ export class Fighter {
     }
   }
 
+  /** `blink`: just before the blow lands, reappear on the opponent's far side. */
+  private blink(opp: Fighter, events: SimEvent[]): void {
+    const m = this.move;
+    if (this.state !== 'attack' || m?.id !== 'special' || this.special !== 'blink' || this.frame !== m.startup - 3) return;
+    const behind = opp.x + this.facing * 0.95;
+    if (Math.abs(behind) > WALL_LIMIT) return;
+    this.x = behind;
+    this.facing = this.facing === 1 ? -1 : 1;
+    this.teleported = true;
+    events.push({ type: 'blink', who: this.id });
+  }
+
   pushBack(distance: number, frames: number): void {
     this.kb = distance;
     this.kbFrames = frames;
@@ -266,8 +341,9 @@ export class Fighter {
     return Math.max(1, Math.round(raw * this.stats.toughness));
   }
 
-  takeHit(m: MoveDef): number {
-    const dmg = this.hurt(m.damage);
+  takeHit(m: MoveDef, scale = 1): number {
+    const dmg = this.hurt(m.damage * scale);
+    this.mirror = false;
     this.hp = Math.max(0, this.hp - dmg);
     this.move = null;
     this.buffer = null;

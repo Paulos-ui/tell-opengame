@@ -5,7 +5,7 @@ import { LINES, habitCount, habitSentence, pick, type LineGroup } from './ai/not
 import { Sound } from './audio/sound';
 import { Input } from './input';
 import { isUnlocked, loadProfile, saveProfile, unlockedIds, type Profile } from './profile';
-import { buildArena, type Arena } from './render/arena';
+import { buildArena, LOCATIONS, type Arena, type LocationId } from './render/arena';
 import { ChronoRenderer, LAYER, QUALITY, SHEET_FRAMES, VIEWS } from './render/chrono';
 import { Mannequin } from './render/mannequin';
 import { POSES, clonePose, predictionPose, targetPose, type Pose } from './render/poses';
@@ -460,7 +460,7 @@ export class Game {
     $('dos-name').textContent = c.name;
     $('dos-epithet').textContent = c.epithet;
     $('dos-bio').textContent = open ? c.bio : 'The file is sealed. ' + c.bio.split('.')[0] + '.';
-    $('dos-ability').textContent = c.ability;
+    $('dos-ability').innerHTML = `${escapeHtml(c.ability)}<br><b class="dos-power">Power · ${escapeHtml(c.power.name)}</b> — ${escapeHtml(c.power.text)}`;
     const bars = $('dos-bars');
     bars.innerHTML = (['power', 'speed', 'reach', 'guard'] as const)
       .map((k) => `<div class="bar"><span>${k}</span><i>${'<b></b>'.repeat(c.rating[k])}${'<u></u>'.repeat(5 - c.rating[k])}</i></div>`)
@@ -615,7 +615,8 @@ export class Game {
     this.pendingFeature = null;
     this.setFigures(session.chars);
     // The opponent's home ground. The final rung is always fought in the Examiner's laboratory.
-    this.arena.setLocation(session.kind === 'ladder' && session.rung === LADDER.length - 1 ? 'studio' : HOME[session.chars[1]]);
+    // A neutral place that is neither fighter's home; landing a power drags the fight home.
+    this.arena.setLocation(session.kind === 'ladder' && session.rung === LADDER.length - 1 ? 'studio' : neutralGround(session.chars));
     this.figs[0].root.visible = this.figs[1].root.visible = true;
     this.figs[0].silhouette(false);
     this.match = new Match([a.stats, b.stats]);
@@ -645,14 +646,21 @@ export class Game {
       session.kind === 'daily' ? [a.name, `${b.name} · ${(session.fight ?? 0) + 1}/${DAILY_FIGHTS}`] : [a.name, b.name];
     this.hud.setFighters(names, [a.stats.hp, b.stats.hp], session.ai);
     this.hud.resetHp();
+    const keys = session.kind === 'versus' ? ['R', ';'] : session.kind === 'online' ? ['I', 'I'] : ['I', ''];
+    for (const i of [0, 1] as const) {
+      const p = [a, b][i].power;
+      const name = this.match.fighters[i].special !== [a, b][i].stats.special ? `${p.name} · ${this.match.fighters[i].special}` : p.name;
+      this.hud.setPowerName(i, keys[i] ? `${name} — ${keys[i]}` : name);
+      this.hud.setMeter(i, 0);
+    }
     this.hud.setWins([0, 0]);
     this.hud.setRead(0, 0);
     this.hud.setObservations(this.model.observations);
     this.hintCount = 0;
     const hints = this.profile.settings.hints;
-    this.hud.hint(!hints ? null : session.kind === 'online' ? 'Your keys: A D move · S guard · J K L attack · Space parry · Shift dash' : session.kind === 'versus'
-      ? 'P1: A D move · S guard · F G H attack · W parry · Q dash   |   P2: ← → move · ↓ guard · , . / attack · ↑ parry · R-Shift dash'
-      : this.model.observations < 30 ? 'J strike · K heavy · L sweep · S guard · Space parry · Shift dash · mouse: left strike, right heavy, middle sweep' : null);
+    this.hud.hint(!hints ? null : session.kind === 'online' ? 'Your keys: A D move · S guard · J K L attack · Space parry · Shift dash · I power' : session.kind === 'versus'
+      ? 'P1: A D move · S guard · F G H attack · W parry · Q dash · R power   |   P2: ← → move · ↓ guard · , . / attack · ↑ parry · R-Shift dash · ; power'
+      : this.model.observations < 30 ? 'J strike · K heavy · L sweep · S guard · Space parry · Shift dash · I power (when the gold bar is full) · mouse: left strike, right heavy, middle sweep' : null);
     this.match.drainEvents();
     this.onRoundStart(1);
   }
@@ -660,7 +668,9 @@ export class Game {
   /** The material a fighter's body is made of, for impact sounds. */
   private materialOf(who: 0 | 1): Material {
     const id = this.session?.chars[who] ?? this.featured;
-    return CHAR[id].look.skin;
+    const skin = CHAR[id].look.skin;
+    // Flesh lands like leather; an alien shell rings a little like porcelain.
+    return skin === 'flesh' ? 'leather' : skin === 'chitin' ? 'porcelain' : skin;
   }
 
   private toMenu(): void {
@@ -896,6 +906,40 @@ export class Game {
         case 'knockdown':
           this.sound.hit(0.8, this.materialOf(e.who));
           break;
+        case 'meter':
+          this.sound.stamp();
+          break;
+        case 'special': {
+          const c = CHAR[this.session?.chars[e.who] ?? this.featured];
+          this.hud.banner(c.power.name, `${this.nameOf(e.who)} spends the plate`, 1100);
+          this.fx.flash = Math.max(this.fx.flash, e.kind === 'flash' ? 1 : 0.45);
+          this.fx.shake = Math.max(this.fx.shake, 0.6);
+          this.sound.flash();
+          this.sound.whoosh(true);
+          break;
+        }
+        case 'blink':
+          this.fx.flash = Math.max(this.fx.flash, 0.5);
+          this.sound.whoosh(false);
+          break;
+        case 'drain':
+          this.fx.safelight = Math.max(this.fx.safelight, 0.7);
+          break;
+        case 'shift': {
+          // The flash hides the cut: the fight is now on this fighter's ground.
+          const id = this.session?.chars[e.who];
+          if (!id) break;
+          const loc = HOME[id];
+          if (this.arena.location !== loc) {
+            this.arena.setLocation(loc);
+            this.fx.flash = 1;
+            this.fx.shake = Math.max(this.fx.shake, 1);
+            this.sound.flash();
+            this.chrono.clearExposures();
+          }
+          this.hud.caption(`The fight moves to ${LOCATIONS[loc].name} — ${CHAR[id].name}'s ground. Their blows land harder here.`, { ms: 3200 });
+          break;
+        }
         case 'ko':
           this.fx.flash = 1;
           this.sound.flash();
@@ -921,6 +965,8 @@ export class Game {
     }
     this.hud.setHp(0, m.fighters[0].hp);
     this.hud.setHp(1, m.fighters[1].hp);
+    this.hud.setMeter(0, m.fighters[0].meter);
+    this.hud.setMeter(1, m.fighters[1].meter);
     const low = Math.min(...m.fighters.map((f) => f.hp / f.maxHp));
     this.sound.setIntensity(Math.min(1, (1 - low) * 1.1 + (m.wins[0] + m.wins[1]) * 0.12));
     if (m.phase === 'fight' && this.hud.setTimer(m.timer) && m.timer <= 600) this.sound.tick(true);
@@ -1582,4 +1628,11 @@ export class Game {
     this.burnNext = false;
     this.snapNext = false;
   }
+}
+
+/** A photographed place that is home to neither fighter, so a power has somewhere to drag the fight. */
+function neutralGround(chars: [CharId, CharId] | CharId[]): LocationId {
+  const homes = new Set(chars.map((c) => HOME[c]));
+  const open = (['street', 'club', 'rooftop'] as LocationId[]).filter((l) => !homes.has(l));
+  return open.length ? open[(chars[0].length + chars[1].length) % open.length] : HOME[chars[1]];
 }

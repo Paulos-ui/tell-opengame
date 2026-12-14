@@ -215,7 +215,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
   studio: { name: 'The Laboratory', image: null, horizon: 0.5, key: [0xfff1d8, 220], keyPos: [-4, 7.5, 7], rim: [0xdfe6ff, 1.6], sky: 0x9a8f80, ground: 0x0b0a09, hemi: 0.35, dust: 0xfff2dc, shadow: 0.5 },
   street: { name: 'Gaslight Row', image: 'arenas/street.jpg', horizon: 0.57, key: [0xffb36b, 190], keyPos: [-5, 6.5, 6], rim: [0x6f8cff, 3.2], sky: 0x2b3d70, ground: 0x1c120a, hemi: 0.75, dust: 0xbfd0ff, shadow: 0.55 },
   club: { name: 'The Blackfriars Club', image: 'arenas/club.jpg', horizon: 0.6, key: [0xffc27c, 230], keyPos: [-3, 7.5, 6.5], rim: [0x8aa6ff, 1.6], sky: 0x7a5236, ground: 0x24140a, hemi: 0.7, dust: 0xffe2b8, shadow: 0.6 },
-  rooftop: { name: 'The Rooftops', image: 'arenas/rooftop.jpg', horizon: 0.4, key: [0xffa765, 200], keyPos: [6, 5, -2], rim: [0xffc690, 3.6], sky: 0x9a6aa8, ground: 0x3a2418, hemi: 0.85, dust: 0xffd8b0, shadow: 0.5 },
+  rooftop: { name: 'The Rooftops', image: 'arenas/rooftop.jpg', horizon: 0.4, key: [0xffa765, 200], keyPos: [6, 5, -2], rim: [0xffc690, 3.6], sky: 0xc89ab8, ground: 0x6a4030, hemi: 1.35, dust: 0xffd8b0, shadow: 0.5 },
 };
 
 export interface Arena {

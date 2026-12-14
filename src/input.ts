@@ -54,9 +54,9 @@ export class Input {
 
   intent(scheme: Scheme = 'solo'): Intent {
     if (!this.enabled) return NO_INTENT;
-    if (scheme === 'p1') return this.pad('KeyA', 'KeyD', 'KeyS', ['KeyF'], ['KeyG'], ['KeyH'], ['KeyW'], ['KeyQ', 'ShiftLeft']);
+    if (scheme === 'p1') return this.pad('KeyA', 'KeyD', 'KeyS', ['KeyF'], ['KeyG'], ['KeyH'], ['KeyW'], ['KeyQ', 'ShiftLeft'], ['KeyR', 'KeyE']);
     if (scheme === 'p2') {
-      return this.pad('ArrowLeft', 'ArrowRight', 'ArrowDown', ['Comma', 'Numpad1'], ['Period', 'Numpad2'], ['Slash', 'Numpad3'], ['ArrowUp'], ['ShiftRight', 'Numpad0']);
+      return this.pad('ArrowLeft', 'ArrowRight', 'ArrowDown', ['Comma', 'Numpad1'], ['Period', 'Numpad2'], ['Slash', 'Numpad3'], ['ArrowUp'], ['ShiftRight', 'Numpad0'], ['Semicolon', 'Quote', 'Numpad4']);
     }
     const left = this.down('KeyA', 'ArrowLeft');
     const right = this.down('KeyD', 'ArrowRight');
@@ -69,10 +69,11 @@ export class Input {
       sweep: this.hit('KeyL', 'Mouse1'),
       parry: this.hit('Space'),
       dash: this.hit('ShiftLeft', 'ShiftRight') || (shift && this.hit('KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight')),
+      special: this.hit('KeyI', 'KeyE'),
     };
   }
 
-  private pad(l: string, r: string, g: string, st: string[], hv: string[], sw: string[], pa: string[], da: string[]): Intent {
+  private pad(l: string, r: string, g: string, st: string[], hv: string[], sw: string[], pa: string[], da: string[], sp: string[]): Intent {
     const left = this.down(l);
     const right = this.down(r);
     return {
@@ -83,6 +84,7 @@ export class Input {
       sweep: this.hit(...sw),
       parry: this.hit(...pa),
       dash: this.hit(...da),
+      special: this.hit(...sp),
     };
   }
 
