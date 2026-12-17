@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HANDHELD } from '../device';
 
 /**
  * The motion-study laboratory: a black backdrop ruled with a white grid
@@ -230,6 +231,20 @@ export interface Arena {
   setPortrait(amount: number): void;
 }
 
+/** Full 4K backdrops would cost a phone over 130 MB of video memory; 1080p is enough for its screen. */
+function halfSize(url: string): THREE.Texture {
+  const t = new THREE.Texture();
+  new THREE.ImageLoader().load(url, (img) => {
+    const c = document.createElement('canvas');
+    c.width = 1920;
+    c.height = 1080;
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    t.image = c;
+    t.needsUpdate = true;
+  });
+  return t;
+}
+
 export function buildArena(scene: THREE.Scene): Arena {
   const group = new THREE.Group();
 
@@ -291,7 +306,7 @@ export function buildArena(scene: THREE.Scene): Arena {
   const photoTexture = (url: string): THREE.Texture => {
     let t = textures.get(url);
     if (!t) {
-      t = loader.load(url);
+      t = HANDHELD ? halfSize(url) : loader.load(url);
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = 8;
       textures.set(url, t);

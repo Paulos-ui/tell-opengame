@@ -3,6 +3,7 @@ import { Examiner, type ExaminerEvent } from './ai/examiner';
 import { HabitModel, ReadMeter } from './ai/habits';
 import { LINES, habitCount, habitSentence, pick, type LineGroup } from './ai/notes';
 import { Sound } from './audio/sound';
+import { HANDHELD, goWide, isTouch } from './device';
 import { Input } from './input';
 import { isUnlocked, loadProfile, saveProfile, unlockedIds, type Profile } from './profile';
 import { buildArena, LOCATIONS, type Arena, type LocationId } from './render/arena';
@@ -12,6 +13,7 @@ import { POSES, clonePose, predictionPose, targetPose, type Pose } from './rende
 import { CHAR, HOME, LADDER, ROSTER, unlockText, type CharId, type Character } from './roster';
 import { Match } from './sim/match';
 import { NO_INTENT, type Intent, type SimEvent } from './sim/types';
+import { TouchPad } from './ui/touch';
 import { Hud, ROMAN, escapeHtml } from './ui/hud';
 import { loadFile, saveFile, type SaveFile } from './save';
 import type { Material } from './audio/sound';
@@ -99,6 +101,9 @@ export class Game {
   private ghostTarget: Pose = clonePose(POSES.stance);
   private poseScratch: [Pose, Pose] = [clonePose(POSES.stance), clonePose(POSES.stance)];
   private input: Input;
+  private pad: TouchPad;
+  /** The player chose to fight with the phone held upright. */
+  private uprightOk = false;
   private sound = new Sound();
   private hud = new Hud();
 
@@ -124,6 +129,8 @@ export class Game {
   private versusP1: CharId = 'subject';
   private net: Net | null = null;
   private sheetUntil = 0;
+  private sheetAt = 0;
+  private resetTimer = 0;
   private room: { destroy(): void } | null = null;
   private onlineChar: CharId = 'subject';
   private backStack: Screen[] = [];
@@ -163,6 +170,7 @@ export class Game {
       (sh as { map: THREE.WebGLRenderTarget | null }).map = null;
     };
     this.input = new Input(canvas);
+    this.pad = new TouchPad(this.input, () => this.pause());
     this.file = loadFile();
     this.profile = loadProfile();
     this.model = HabitModel.restore(this.file.model);
@@ -172,6 +180,7 @@ export class Game {
     this.ghostFig = new Mannequin(CHAR.subject.look, this.ghostMat);
     this.mountFigures();
 
+    if (HANDHELD && this.profile.settings.quality === 'auto') this.chrono.setQuality(2);
     this.applySettings();
     this.buildFrontEnd();
     this.featured = this.profile.lastChar;
@@ -254,8 +263,13 @@ export class Game {
     $('title').addEventListener('click', () => this.leaveTitle());
     for (const b of document.querySelectorAll<HTMLElement>('[data-go]')) {
       b.addEventListener('click', () => this.onMenu(b.dataset.go!));
-      b.addEventListener('mouseenter', () => b.focus({ preventScroll: true }));
+      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') b.focus({ preventScroll: true }); });
     }
+    $('sheet').addEventListener('click', () => {
+      // A short wait, so the last blow of the round does not also turn the page.
+      if (this.mode === 'sheet' && this.session?.kind !== 'online' && performance.now() - this.sheetAt > 600) this.leaveSheet();
+    });
+    $('btn-upright').addEventListener('click', () => { this.uprightOk = true; });
     $('btn-resume').addEventListener('click', () => this.resume());
     $('btn-quit').addEventListener('click', () => this.toMenu());
     $('btn-again').addEventListener('click', () => this.printPrimary());
@@ -326,6 +340,7 @@ export class Game {
 
   private leaveTitle(): void {
     if (this.screen !== 'title') return;
+    void goWide();
     this.sound.unlock();
     this.sound.startAmbience();
     this.sound.music('menu');
@@ -367,7 +382,7 @@ export class Game {
     if (nav.length === 0) return;
     const i = nav.indexOf(document.activeElement as HTMLElement);
     const grid = this.screen === 'select' && (document.activeElement as HTMLElement)?.classList.contains('card');
-    const cols = 4;
+    const cols = getComputedStyle($('roster')).gridTemplateColumns.split(' ').length;
     let next = -1;
     if (e.code === 'ArrowDown' || e.code === 'KeyS') next = grid ? Math.min(i + cols, nav.length - 1) : i + 1;
     else if (e.code === 'ArrowUp' || e.code === 'KeyW') next = grid ? Math.max(i - cols, 0) : i - 1;
@@ -422,10 +437,16 @@ export class Game {
       b.dataset.idx = String(i);
       b.innerHTML = `<span class="card-no num">${c.no}</span><span class="card-name">${escapeHtml(c.name)}</span><span class="card-lock">${escapeHtml(unlockText(c.unlock))}</span>`;
       b.addEventListener('focus', () => this.highlight(i));
-      b.addEventListener('mouseenter', () => b.focus({ preventScroll: true }));
-      b.addEventListener('click', () => {
-        if (this.selectIdx === i) this.confirmSelect();
-        else b.focus();
+      // A first tap reads the file; a second tap on the same card chooses it.
+      let chosen = false;
+      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') b.focus({ preventScroll: true }); });
+      b.addEventListener('pointerdown', () => { chosen = this.selectIdx === i; });
+      b.addEventListener('click', (e) => {
+        if (chosen || e.detail === 0) this.confirmSelect();
+        else {
+          b.focus({ preventScroll: true });
+          this.highlight(i);
+        }
       });
       grid.appendChild(b);
     });
@@ -548,7 +569,7 @@ export class Game {
 
   private buildSettings(): void {
     const q = $<HTMLSelectElement>('set-quality');
-    q.innerHTML = `<option value="auto">Auto (starts at 4K, adapts)</option>` + QUALITY.map((t, i) => `<option value="${i}">${t.name}</option>`).join('');
+    q.innerHTML = `<option value="auto">Auto (adapts to your device)</option>` + QUALITY.map((t, i) => `<option value="${i}">${t.name}</option>`).join('');
     const s = this.profile.settings;
     q.value = String(s.quality);
     $<HTMLInputElement>('set-volume').value = String(Math.round(s.volume * 100));
@@ -592,7 +613,17 @@ export class Game {
   }
 
   private resetProgress(): void {
-    if (!window.confirm('Reset wins, ladder progress and unlocked subjects? Your settings are kept.')) return;
+    // Ask on the button itself: a page inside another site's frame may not open dialogs.
+    const btn = $('btn-reset');
+    window.clearTimeout(this.resetTimer);
+    const ask = () => { btn.textContent = 'Reset progress'; delete btn.dataset.sure; };
+    if (!btn.dataset.sure) {
+      btn.dataset.sure = '1';
+      btn.textContent = 'Erase wins and unlocks?';
+      this.resetTimer = window.setTimeout(ask, 4000);
+      return;
+    }
+    ask();
     const settings = this.profile.settings;
     this.profile = { ...loadProfile(), wins: 0, losses: 0, parries: 0, rung: 0, bestRung: 0, ladderCleared: false, lastChar: 'subject', seen: [], settings };
     saveProfile(this.profile);
@@ -611,6 +642,7 @@ export class Game {
     this.sound.startAmbience();
     this.sound.music('fight');
     this.session = session;
+    void goWide();
     const [a, b] = session.chars.map((id) => CHAR[id]) as [Character, Character];
     this.pendingFeature = null;
     this.setFigures(session.chars);
@@ -646,7 +678,7 @@ export class Game {
       session.kind === 'daily' ? [a.name, `${b.name} · ${(session.fight ?? 0) + 1}/${DAILY_FIGHTS}`] : [a.name, b.name];
     this.hud.setFighters(names, [a.stats.hp, b.stats.hp], session.ai);
     this.hud.resetHp();
-    const keys = session.kind === 'versus' ? ['R', ';'] : session.kind === 'online' ? ['I', 'I'] : ['I', ''];
+    const keys = isTouch() ? ['', ''] : session.kind === 'versus' ? ['R', ';'] : session.kind === 'online' ? ['I', 'I'] : ['I', ''];
     for (const i of [0, 1] as const) {
       const p = [a, b][i].power;
       const name = this.match.fighters[i].special !== [a, b][i].stats.special ? `${p.name} · ${this.match.fighters[i].special}` : p.name;
@@ -658,7 +690,7 @@ export class Game {
     this.hud.setObservations(this.model.observations);
     this.hintCount = 0;
     const hints = this.profile.settings.hints;
-    this.hud.hint(!hints ? null : session.kind === 'online' ? 'Your keys: A D move · S guard · J K L attack · Space parry · Shift dash · I power' : session.kind === 'versus'
+    this.hud.hint(!hints ? null : isTouch() ? (this.model.observations < 30 ? 'Left thumb: slide to move · pull down to guard · push twice to dash' : null) : session.kind === 'online' ? 'Your keys: A D move · S guard · J K L attack · Space parry · Shift dash · I power' : session.kind === 'versus'
       ? 'P1: A D move · S guard · F G H attack · W parry · Q dash · R power   |   P2: ← → move · ↓ guard · , . / attack · ↑ parry · R-Shift dash · ; power'
       : this.model.observations < 30 ? 'J strike · K heavy · L sweep · S guard · Space parry · Shift dash · I power (when the gold bar is full) · mouse: left strike, right heavy, middle sweep' : null);
     this.match.drainEvents();
@@ -731,7 +763,7 @@ export class Game {
     if (document.hidden || dt <= 0 || dt > 0.5) return;
     this.perfFrames++;
     this.perfTime += dt;
-    if (this.perfFrames < 90) return;
+    if (this.perfFrames < 90 && this.perfTime < 2) return;
     const avg = this.perfTime / this.perfFrames;
     this.perfFrames = 0;
     this.perfTime = 0;
@@ -745,6 +777,7 @@ export class Game {
     this.frame++;
     this.time += STEP;
     this.menuKeys();
+    if (this.held()) return;
 
     if (this.mode === 'play' || this.mode === 'front') {
       const m = this.match;
@@ -778,6 +811,15 @@ export class Game {
       }
     }
     this.animate();
+  }
+
+  /** Touch pad on or off, and the request to turn the phone. True while the fight should wait. */
+  private held(): boolean {
+    const touch = isTouch() && this.mode === 'play';
+    const turn = touch && !this.uprightOk && window.innerHeight > window.innerWidth;
+    this.pad.show(touch && !turn);
+    $('turn').classList.toggle('hidden', !turn);
+    return turn && this.session?.kind !== 'online';
   }
 
   private menuKeys(): void {
@@ -967,6 +1009,7 @@ export class Game {
     this.hud.setHp(1, m.fighters[1].hp);
     this.hud.setMeter(0, m.fighters[0].meter);
     this.hud.setMeter(1, m.fighters[1].meter);
+    this.pad.setPower(m.fighters[this.net && !this.net.host ? 1 : 0].meter);
     const low = Math.min(...m.fighters.map((f) => f.hp / f.maxHp));
     this.sound.setIntensity(Math.min(1, (1 - low) * 1.1 + (m.wins[0] + m.wins[1]) * 0.12));
     if (m.phase === 'fight' && this.hud.setTimer(m.timer) && m.timer <= 600) this.sound.tick(true);
@@ -1046,8 +1089,9 @@ export class Game {
     $('sheet-title').textContent = `Plate ${ROMAN[m.round] ?? m.round} — ${w === -1 ? 'Double exposure' : `${this.nameOf(w)} prevails`}`;
     $('sheet-sub').textContent = `The last ${Math.min(frames.length, SHEET_FRAMES)} exposures before the decision. Score ${m.wins[0]}–${m.wins[1]}.`;
     this.mode = 'sheet';
-    this.sheetUntil = performance.now() + 4500;
-    $('sheet-foot').innerHTML = this.session?.kind === 'online' ? 'Next plate in a moment…' : '<kbd>Enter</kbd> continue';
+    this.sheetAt = performance.now();
+    this.sheetUntil = this.sheetAt + 4500;
+    $('sheet-foot').innerHTML = this.session?.kind === 'online' ? 'Next plate in a moment…' : '<span class="kb-only"><kbd>Enter</kbd> or click to continue</span><span class="touch-only">Tap to continue</span>';
     this.input.clearMenu();
     this.showScreen('sheet');
     this.sound.shutter();

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HANDHELD } from '../device';
 import type { Extra, Look, Skin } from '../roster';
 import { JOINTS, clonePose, lerpPose, POSES, type Joint, type Pose } from './poses';
 
@@ -206,7 +207,10 @@ function materials(look: Look): Materials {
   };
 }
 
-const SEG = { cap: 10, radial: 28, sphW: 36, sphH: 26 };
+/** Roundness of every limb. A phone draws the figures small, so it gets about a quarter of the triangles. */
+const SEG = HANDHELD
+  ? { cap: 5, radial: 14, sphW: 18, sphH: 13, lathe: 26 }
+  : { cap: 10, radial: 28, sphW: 36, sphH: 26, lathe: 48 };
 
 function mesh(geo: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat);
@@ -250,7 +254,7 @@ function cyl(rTop: number, rBot: number, h: number, mat: THREE.Material, open = 
 }
 
 function lathe(points: [number, number][], mat: THREE.Material): THREE.Mesh {
-  return mesh(new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), 48), mat);
+  return mesh(new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), SEG.lathe), mat);
 }
 
 /**

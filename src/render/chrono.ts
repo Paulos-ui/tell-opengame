@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HANDHELD } from '../device';
 import { ACCUM_FRAG, FILM_FRAG, FULLSCREEN_VERT } from './shaders';
 
 export const LAYER = { scene: 0, subject: 1, ghost: 2, examiner: 3 } as const;
@@ -190,7 +191,8 @@ export class ChronoRenderer {
 
   resize(): void {
     const Q = QUALITY[this.quality];
-    const dpr = Math.min(window.devicePixelRatio || 1, Q.maxDpr);
+    // A phone has few CSS pixels, so it can afford a higher ratio at every tier.
+    const dpr = Math.min(window.devicePixelRatio || 1, Q.maxDpr * (HANDHELD ? 1.3 : 1));
     const w = Math.max(320, Math.floor(window.innerWidth * dpr));
     const h = Math.max(180, Math.floor(window.innerHeight * dpr));
     if (w === this.w && h === this.h) return;

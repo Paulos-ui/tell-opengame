@@ -61,3 +61,10 @@
 - TURN relay for strict networks (would need a paid or self-hosted server).
 - Gamepad support (optional in the rules).
 - Second entry, Keyboard Sumo (Party), after TELL is upload-ready.
+
+## Touch controls (2026-12-15)
+- Phones had no controls at all, and the page between rounds only accepted Enter. Two options: block phones, or build real touch controls. Went with touch, because people will open the link on a phone.
+- Two thumbs, not a keyboard drawn on glass. The left thumb's centre appears where it lands and trails it, so reversing is quick. The attacks fan around Strike. Power is its own meter.
+- Touch feeds the same `Intent` as the keyboard, so the simulation, the Examiner and online play did not change.
+- Phones start at Medium quality, load 1080p backdrops and draw about 53,000 triangles a frame instead of 432,000.
+- Same-keyboard Versus is hidden on touch. Online Versus works.

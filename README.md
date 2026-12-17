@@ -21,8 +21,11 @@ Entry for **OpenGame Game Jam #1** (Fighting genre).
 | `K` / right click | Heavy: armoured against sweeps |
 | `L` / middle click | Sweep: low, beats guard and strike |
 | `Space` | Parry: catches any attack if timed, answered with a riposte |
+| `I` / `E` | Power, when the gold bar is full |
 | `Esc` / `P` | Pause |
 | `M` | Mute |
+
+On a phone or tablet the game switches to two-thumb controls. Rest the left thumb anywhere on its side: slide to move, pull down to guard, push twice to dash. The right thumb has Strike, Heavy, Sweep, Parry, Dash and Power, and the gold ring around Power closes as the meter fills. Hold the phone sideways.
 
 Strike, heavy and sweep beat each other in a circle, and guard and parry cover the gaps, so every habit has a counter. The match is best of three plates.
 
@@ -90,7 +93,7 @@ There are five quality levels, from Ultra (native resolution up to 4K, 4× MSAA,
 
 - Online play needs both browsers to reach the public PeerJS server and to open a direct WebRTC connection. Some strict corporate or mobile networks block that; no relay (TURN) server is provided. Online uses delay-based lockstep, so the game waits instead of rolling back, and high ping feels sluggish.
 - Global Championship scores are self-reported codes, not a verified leaderboard.
-- Keyboard and mouse only. No gamepad support yet.
+- No gamepad support yet. On iPhones the page cannot go full screen or lock to landscape, so the browser bar stays visible.
 - Quality only steps down, so a temporary stall early on can leave a fast machine on a lower level for the session.
 
 ## Credits and licences

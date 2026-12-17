@@ -1,4 +1,5 @@
 import './style.css';
+import { watchInputKind } from './device';
 import { Game } from './game';
 import { MotionCursor } from './ui/cursor';
 
@@ -10,6 +11,7 @@ function webgl2Available(): boolean {
   }
 }
 
+watchInputKind();
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
 
 if (!webgl2Available()) {

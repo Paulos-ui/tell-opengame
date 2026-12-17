@@ -13,7 +13,7 @@ const GAME_KEYS = new Set([
 export type Scheme = 'solo' | 'p1' | 'p2';
 
 /**
- * Keyboard and mouse. Presses are latched until the simulation consumes them,
+ * Keyboard, mouse and touch. Presses are latched until the simulation consumes them,
  * so a tap that lands during hit-stop is never lost.
  */
 export class Input {
@@ -22,6 +22,8 @@ export class Input {
   /** Codes pressed since the last `takeMenu()` — for menus, not gameplay. */
   private menu = new Set<string>();
   enabled = false;
+  private stick: -1 | 0 | 1 = 0;
+  private stickGuard = false;
 
   constructor(target: HTMLElement) {
     window.addEventListener('keydown', (e) => {
@@ -44,6 +46,17 @@ export class Input {
     target.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
+  /** The touch pad's left thumb: held direction and guard. */
+  steer(dir: -1 | 0 | 1, guard: boolean): void {
+    this.stick = dir;
+    this.stickGuard = guard;
+  }
+
+  /** A touch button: the same latched press as the key it stands for. */
+  tap(code: string): void {
+    this.pressed.add(code);
+  }
+
   private down(...codes: string[]): boolean {
     return codes.some((c) => this.held.has(c));
   }
@@ -62,8 +75,8 @@ export class Input {
     const right = this.down('KeyD', 'ArrowRight');
     const shift = this.down('ShiftLeft', 'ShiftRight');
     return {
-      dir: left === right ? 0 : left ? -1 : 1,
-      block: this.down('KeyS', 'ArrowDown'),
+      dir: left === right ? this.stick : left ? -1 : 1,
+      block: this.down('KeyS', 'ArrowDown') || this.stickGuard,
       strike: this.hit('KeyJ', 'Mouse0'),
       heavy: this.hit('KeyK', 'Mouse2'),
       sweep: this.hit('KeyL', 'Mouse1'),

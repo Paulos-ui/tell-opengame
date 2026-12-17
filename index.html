@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="TELL — a fighting game whose opponent studies your habits and counters them." />
     <title>TELL</title>
   </head>
@@ -53,7 +53,7 @@
         <div class="plate-no">Plate <span class="num" id="plate-no"></span> &nbsp;·&nbsp; Motion studies of subjects in combat</div>
         <h1 class="wordmark">Tell</h1>
         <p class="subtitle">every habit is a confession</p>
-        <button id="btn-start" class="press" type="button">Press <kbd>Enter</kbd> or click to begin</button>
+        <button id="btn-start" class="press" type="button"><span class="kb-only">Press <kbd>Enter</kbd> or click to begin</span><span class="touch-only">Tap to begin</span></button>
       </div>
       <div class="nameplate" aria-live="polite">
         <div class="np-no num" id="np-no"></div>
@@ -69,7 +69,7 @@
         <nav class="modes" aria-label="Game modes">
           <button class="mode" data-nav data-go="random" type="button"><span class="mode-no">I</span><span class="mode-name">Random match</span><span class="mode-desc">Choose your subject and face anyone in the catalogue.</span></button>
           <button class="mode" data-nav data-go="ladder" type="button"><span class="mode-no">II</span><span class="mode-name">The Ladder</span><span class="mode-desc" id="menu-ladder-desc"></span></button>
-          <button class="mode" data-nav data-go="versus" type="button"><span class="mode-no">III</span><span class="mode-name">Versus</span><span class="mode-desc">One against one with a friend: same keyboard, or online by code.</span></button>
+          <button class="mode" data-nav data-go="versus" type="button"><span class="mode-no">III</span><span class="mode-name">Versus</span><span class="mode-desc">One against one with a friend<span class="kb-only">: same keyboard, or</span> online by code.</span></button>
           <button class="mode" data-nav data-go="global" type="button"><span class="mode-no">IV</span><span class="mode-name">Global Championship</span><span class="mode-desc">Today's examination, identical for every player on Earth.</span></button>
           <button class="mode" data-nav data-go="settings" type="button"><span class="mode-no">V</span><span class="mode-name">Settings</span><span class="mode-desc">Picture quality, sound, voice and controls.</span></button>
         </nav>
@@ -115,7 +115,7 @@
         <div class="eyebrow">Versus · one against one</div>
         <h2>Two subjects, no Examiner</h2>
         <nav class="modes">
-          <button class="mode" data-nav data-go="versus-local" type="button"><span class="mode-no">I</span><span class="mode-name">Same keyboard</span><span class="mode-desc">Player one on the left hand (A D S, F G H, W, Q), player two on the right (arrows, , . /, R-Shift).</span></button>
+          <button class="mode kb-only" data-nav data-go="versus-local" type="button"><span class="mode-no">I</span><span class="mode-name">Same keyboard</span><span class="mode-desc">Player one on the left hand (A D S, F G H, W, Q), player two on the right (arrows, , . /, R-Shift).</span></button>
           <button class="mode" data-nav data-go="versus-host" type="button" id="btn-host"><span class="mode-no">II</span><span class="mode-name">Host online</span><span class="mode-desc">Get a six-letter code and send it to a friend anywhere.</span></button>
           <button class="mode" data-nav data-go="versus-join" type="button" id="btn-join"><span class="mode-no">III</span><span class="mode-name">Join online</span><span class="mode-desc">Type the code your friend sent you.</span></button>
         </nav>
@@ -133,7 +133,7 @@
           <label>Room code <input id="online-input" class="code-input" maxlength="8" autocomplete="off" spellcheck="false" placeholder="KQXMRT" data-nav /></label>
           <div class="menu"><button class="btn primary" id="btn-online-connect" data-nav data-go="online-connect" type="button">Join room <kbd>Enter</kbd></button></div>
         </div>
-        <p class="note small">Inputs travel directly between your two browsers (WebRTC). The free PeerJS matchmaker only introduces you. Both players use A D · S · J K L · Space · Shift.</p>
+        <p class="note small">You and your rival connect directly (WebRTC), so each of you can see the other's IP address. Play with people you trust. The free PeerJS matchmaker only introduces you. <span class="kb-only">Both players use A D · S · J K L · Space · Shift · I.</span></p>
         <div class="menu"><button class="btn" data-nav data-go="online-cancel" type="button">Leave <kbd>Esc</kbd></button></div>
       </div>
     </section>
@@ -174,15 +174,22 @@
           <label class="check"><input type="checkbox" id="set-silver" data-nav /> Silver-print look (black and white)</label>
           <label class="check"><input type="checkbox" id="set-hints" data-nav /> Show control hints</label>
         </div>
-        <table class="keys">
+        <table class="keys kb-only">
           <tr><td><kbd>A</kbd> <kbd>D</kbd> / arrows</td><td>Step back / forward</td><td><kbd>Shift</kbd></td><td>Dash</td></tr>
           <tr><td><kbd>S</kbd> hold</td><td>Guard</td><td><kbd>Space</kbd></td><td>Parry</td></tr>
           <tr><td><kbd>J</kbd> / left click</td><td>Strike</td><td><kbd>K</kbd> / right click</td><td>Heavy</td></tr>
-          <tr><td><kbd>L</kbd> / middle click</td><td>Sweep</td><td><kbd>Esc</kbd></td><td>Pause</td></tr>
+          <tr><td><kbd>L</kbd> / middle click</td><td>Sweep</td><td><kbd>I</kbd> / <kbd>E</kbd></td><td>Power, when the gold bar is full</td></tr>
+          <tr><td><kbd>M</kbd></td><td>Mute</td><td><kbd>Esc</kbd></td><td>Pause</td></tr>
+        </table>
+        <table class="keys touch-only">
+          <tr><td>Left thumb, slide</td><td>Step back / forward</td></tr>
+          <tr><td>Left thumb, pull down</td><td>Guard</td></tr>
+          <tr><td>Left thumb, push twice</td><td>Dash (or the Dash button)</td></tr>
+          <tr><td>Power button</td><td>Ready when its gold ring closes</td></tr>
         </table>
         <div class="menu">
           <button class="btn" data-nav data-go="burn" type="button">Burn my file</button>
-          <button class="btn" data-nav data-go="reset-progress" type="button">Reset progress</button>
+          <button class="btn" id="btn-reset" data-nav data-go="reset-progress" type="button">Reset progress</button>
           <button class="btn primary" data-nav data-go="back" type="button">Done <kbd>Esc</kbd></button>
         </div>
       </div>
@@ -204,6 +211,15 @@
           <button id="btn-resume" class="btn primary">Resume <kbd>Esc</kbd></button>
           <button id="btn-quit" class="btn">Main menu</button>
         </div>
+      </div>
+    </section>
+
+    <section id="turn" class="screen hidden">
+      <div class="turn-card">
+        <div class="turn-phone" aria-hidden="true"></div>
+        <h2>Turn the camera on its side</h2>
+        <p>The fight is framed wide. Your thumbs need the room too.</p>
+        <button id="btn-upright" class="btn" type="button">Fight upright anyway</button>
       </div>
     </section>
 
