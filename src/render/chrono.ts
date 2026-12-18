@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { HANDHELD } from '../device';
 import { ACCUM_FRAG, FILM_FRAG, FULLSCREEN_VERT } from './shaders';
 
+const DEG = Math.PI / 180;
+
 export const LAYER = { scene: 0, subject: 1, ghost: 2, examiner: 3 } as const;
 
 export interface FrameParams {
@@ -31,11 +33,12 @@ export const SHEET_FRAMES = 12;
  * device pixel ratio of 2 — a full 3840×2160 frame on a 4K screen.
  */
 export const QUALITY = [
-  { name: 'Ultra (native 4K)', maxDpr: 2, samples: 4, halation: true, shadow: 2048 },
-  { name: 'High', maxDpr: 1.5, samples: 4, halation: true, shadow: 2048 },
-  { name: 'Medium', maxDpr: 1.0, samples: 4, halation: true, shadow: 1024 },
-  { name: 'Low', maxDpr: 0.85, samples: 0, halation: false, shadow: 1024 },
-  { name: 'Lowest', maxDpr: 0.65, samples: 0, halation: false, shadow: 512 },
+  // Ultra renders a full 3840-pixel-wide frame on any screen and scales it down.
+  { name: 'Ultra (4K)', maxDpr: 2, samples: 4, halation: true, shadow: 4096, width: 3840 },
+  { name: 'High', maxDpr: 1.5, samples: 4, halation: true, shadow: 2048, width: 0 },
+  { name: 'Medium', maxDpr: 1.0, samples: 4, halation: true, shadow: 1024, width: 0 },
+  { name: 'Low', maxDpr: 0.85, samples: 0, halation: false, shadow: 1024, width: 0 },
+  { name: 'Lowest', maxDpr: 0.65, samples: 0, halation: false, shadow: 512, width: 0 },
 ];
 
 export interface CameraView {
@@ -159,6 +162,23 @@ export class ChronoRenderer {
   private camPos = new THREE.Vector3(...VIEWS.fight.pos);
   private camLook = new THREE.Vector3(...VIEWS.fight.look);
   private camFov = VIEWS.fight.fov;
+  /** Kick toward the subject on a heavy blow; decays by itself. */
+  punch = 0;
+
+  /**
+   * The fight camera follows the pair like a camera operator: it closes in
+   * when they trade blows up close, pulls out when they separate, and never
+   * pans past the photographed set.
+   */
+  follow(mid: number, gap: number, close = false): void {
+    const g = Math.max(1.2, Math.min(6.2, gap));
+    const z = close ? 7.4 : 8.9 + g * 0.5;
+    const aspect = this.h > 0 ? Math.min(1.78, this.w / this.h) : 1.78;
+    const half = Math.tan((VIEWS.fight.fov / 2) * DEG) * z * aspect;
+    const lim = Math.max(0, 3.55 - half);
+    const x = Math.max(-lim, Math.min(lim, mid));
+    this.view = { pos: [x + 0.4, close ? 1.15 : 1.5, z], look: [x, close ? 0.75 : 1.02, 0], fov: VIEWS.fight.fov };
+  }
 
   setView(v: CameraView, instant = false): void {
     this.view = v;
@@ -181,6 +201,10 @@ export class ChronoRenderer {
     this.camLook.lerp(tl, k);
     this.camFov += (v.fov - this.camFov) * k;
     this.camera.position.copy(this.camPos);
+    if (this.punch > 0.001) {
+      this.camera.position.lerp(this.camLook, this.punch * 0.14);
+      this.punch *= Math.exp(-dt * 7);
+    }
     this.camera.lookAt(this.camLook);
     const fov = aspect < 1.7 ? this.camFov * (1.7 / aspect) ** 0.85 : this.camFov;
     if (Math.abs(this.camera.fov - fov) > 1e-4) {
@@ -192,7 +216,8 @@ export class ChronoRenderer {
   resize(): void {
     const Q = QUALITY[this.quality];
     // A phone has few CSS pixels, so it can afford a higher ratio at every tier.
-    const dpr = Math.min(window.devicePixelRatio || 1, Q.maxDpr * (HANDHELD ? 1.3 : 1));
+    let dpr = Math.min(window.devicePixelRatio || 1, Q.maxDpr * (HANDHELD ? 1.3 : 1));
+    if (Q.width && !HANDHELD) dpr = Math.max(dpr, Math.min(2.5, Q.width / Math.max(1, window.innerWidth)));
     const w = Math.max(320, Math.floor(window.innerWidth * dpr));
     const h = Math.max(180, Math.floor(window.innerHeight * dpr));
     if (w === this.w && h === this.h) return;

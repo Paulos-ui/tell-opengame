@@ -229,6 +229,39 @@ kbd {
   100% { opacity: 0; }
 }
 
+#keystrip {
+  position: fixed;
+  left: 50%;
+  bottom: max(1.4vh, 10px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 1.6em;
+  padding: 0.45em 1.2em;
+  max-width: 96vw;
+  font-family: var(--type);
+  font-size: clamp(0.66rem, 0.82vw, 0.86rem);
+  color: var(--paper);
+  background: linear-gradient(90deg, transparent, rgba(9, 8, 7, 0.72) 12%, rgba(9, 8, 7, 0.72) 88%, transparent);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 4;
+}
+#keystrip .ks-group { display: flex; align-items: center; gap: 1.05em; }
+#keystrip .ks-label { font-family: var(--display); letter-spacing: 0.12em; color: var(--brass); }
+#keystrip .ks-key { display: inline-flex; align-items: center; gap: 0.3em; opacity: 0.78; transition: opacity 120ms, transform 120ms; }
+#keystrip .ks-key kbd { font-size: 0.95em; min-width: 1.7em; text-align: center; transition: background 90ms, color 90ms, border-color 90ms; }
+#keystrip .ks-does { color: var(--paper-dim); }
+#keystrip .ks-key.on { opacity: 1; transform: translateY(-1px); }
+#keystrip .ks-key.on kbd { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+#keystrip .ks-key[data-power] { opacity: 0.4; }
+#keystrip .ks-key.ready { opacity: 1; }
+#keystrip .ks-key.ready kbd { border-color: var(--brass); color: var(--brass); box-shadow: 0 0 10px rgba(168, 133, 74, 0.55); }
+#keystrip .ks-key.ready .ks-does { color: var(--brass); }
+body.strip #caption { bottom: calc(5.5vh + 2.4em); }
+.touch #keystrip { display: none !important; }
+@media (max-width: 1100px) { #keystrip, #keystrip .ks-group { gap: 0.7em; } }
+
 #hint {
   position: fixed;
   left: 50%;

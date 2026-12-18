@@ -268,9 +268,18 @@ export class Mannequin {
   readonly current: Pose = clonePose(POSES.stance);
   readonly meshes: THREE.Mesh[] = [];
   private readonly scale: number;
+  /** Recoil from the last blow: snaps the head and chest back, then settles. */
+  private kick = 0;
+  /** Skin that shows wear (sweat sheen) as the fight goes on, with its fresh values. */
+  private skin: THREE.MeshPhysicalMaterial | null = null;
+  private skinBase = { clearcoat: 0, clearcoatRoughness: 0, roughness: 0 };
 
   constructor(readonly look: Look, override?: THREE.Material) {
     const M = materials(look);
+    if (!override && (look.skin === 'flesh' || look.skin === 'chitin') && M.body instanceof THREE.MeshPhysicalMaterial) {
+      this.skin = M.body;
+      this.skinBase = { clearcoat: M.body.clearcoat, clearcoatRoughness: M.body.clearcoatRoughness, roughness: M.body.roughness };
+    }
     if (override) M.body = M.joint = M.accent = M.detail = M.cloth = M.glass = M.top = M.legs = M.hair = M.brass = M.glow = override;
     const human = look.body === 'human';
     const alien = look.body === 'alien';
@@ -694,6 +703,30 @@ export class Mannequin {
   chase(target: Pose, stiffness: number): void {
     lerpPose(this.current, target, stiffness, this.current);
     this.applyPose(this.current);
+    if (this.kick > 0.002) {
+      const k = this.kick;
+      this.bones.head.rotation.z += k * 22 * DEG;
+      this.bones.chest.rotation.z += k * 11 * DEG;
+      this.bones.hips.rotation.z += k * 4 * DEG;
+      this.bones.hips.position.x -= k * 0.06;
+      this.kick *= 0.8;
+    } else this.kick = 0;
+  }
+
+  /** A blow landed: `amount` around 0.4 for a jab, 1 for a heavy. */
+  recoil(amount: number): void {
+    this.kick = Math.min(1.3, this.kick + amount);
+  }
+
+  /** 0 fresh, 1 spent: sweat builds up as a wet coat over the skin. */
+  setWear(w: number): void {
+    const s = this.skin;
+    if (!s) return;
+    const b = this.skinBase;
+    const t = Math.max(0, Math.min(1, w));
+    s.clearcoat = b.clearcoat + (0.75 - b.clearcoat) * t * (b.clearcoat < 0.75 ? 1 : 0);
+    s.clearcoatRoughness = b.clearcoatRoughness * (1 - 0.7 * t);
+    s.roughness = b.roughness * (1 - 0.35 * t);
   }
 
   applyPose(p: Pose): void {

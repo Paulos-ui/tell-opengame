@@ -1,5 +1,9 @@
 import { NO_INTENT, type Intent } from './sim/types';
 
+/** Two taps of the same direction inside this window dash that way. */
+const DOUBLE_TAP_MS = 240;
+const TAP_KEYS = new Set(['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight']);
+
 const GAME_KEYS = new Set([
   'KeyA', 'KeyD', 'KeyS', 'KeyW', 'KeyJ', 'KeyK', 'KeyL', 'KeyF', 'KeyG', 'KeyH', 'KeyQ',
   'Space', 'ShiftLeft', 'ShiftRight', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp',
@@ -24,6 +28,7 @@ export class Input {
   enabled = false;
   private stick: -1 | 0 | 1 = 0;
   private stickGuard = false;
+  private lastTap: { code: string; t: number } | null = null;
 
   constructor(target: HTMLElement) {
     window.addEventListener('keydown', (e) => {
@@ -32,6 +37,13 @@ export class Input {
       this.held.add(e.code);
       this.pressed.add(e.code);
       this.menu.add(e.code);
+      if (TAP_KEYS.has(e.code)) {
+        const t = this.lastTap;
+        if (t && t.code === e.code && e.timeStamp - t.t < DOUBLE_TAP_MS) {
+          this.pressed.add(`Twice:${e.code}`);
+          this.lastTap = null;
+        } else this.lastTap = { code: e.code, t: e.timeStamp };
+      } else this.lastTap = null;
     });
     window.addEventListener('keyup', (e) => this.held.delete(e.code));
     window.addEventListener('blur', () => this.held.clear());
@@ -67,9 +79,9 @@ export class Input {
 
   intent(scheme: Scheme = 'solo'): Intent {
     if (!this.enabled) return NO_INTENT;
-    if (scheme === 'p1') return this.pad('KeyA', 'KeyD', 'KeyS', ['KeyF'], ['KeyG'], ['KeyH'], ['KeyW'], ['KeyQ', 'ShiftLeft'], ['KeyR', 'KeyE']);
+    if (scheme === 'p1') return this.pad('KeyA', 'KeyD', 'KeyS', ['KeyF'], ['KeyG'], ['KeyH'], ['KeyW'], ['KeyQ', 'ShiftLeft', 'Twice:KeyA', 'Twice:KeyD'], ['KeyR', 'KeyE']);
     if (scheme === 'p2') {
-      return this.pad('ArrowLeft', 'ArrowRight', 'ArrowDown', ['Comma', 'Numpad1'], ['Period', 'Numpad2'], ['Slash', 'Numpad3'], ['ArrowUp'], ['ShiftRight', 'Numpad0'], ['Semicolon', 'Quote', 'Numpad4']);
+      return this.pad('ArrowLeft', 'ArrowRight', 'ArrowDown', ['Comma', 'Numpad1'], ['Period', 'Numpad2'], ['Slash', 'Numpad3'], ['ArrowUp'], ['ShiftRight', 'Numpad0', 'Twice:ArrowLeft', 'Twice:ArrowRight'], ['Semicolon', 'Quote', 'Numpad4']);
     }
     const left = this.down('KeyA', 'ArrowLeft');
     const right = this.down('KeyD', 'ArrowRight');
@@ -81,7 +93,7 @@ export class Input {
       heavy: this.hit('KeyK', 'Mouse2'),
       sweep: this.hit('KeyL', 'Mouse1'),
       parry: this.hit('Space'),
-      dash: this.hit('ShiftLeft', 'ShiftRight') || (shift && this.hit('KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight')),
+      dash: this.hit('ShiftLeft', 'ShiftRight', 'Twice:KeyA', 'Twice:KeyD', 'Twice:ArrowLeft', 'Twice:ArrowRight') || (shift && this.hit('KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight')),
       special: this.hit('KeyI', 'KeyE'),
     };
   }

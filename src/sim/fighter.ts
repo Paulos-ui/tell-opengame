@@ -9,6 +9,13 @@ const BUFFER_FRAMES = 6;
 const WALK_LOG_FRAMES = 6;
 const WAIT_LOG_FRAMES = 45;
 const WALL_LIMIT = WALL - 0.05;
+/** Frames to reach full walking speed from a standstill, and to stop from it. */
+const WALK_ACCEL_FRAMES = 5;
+const WALK_STOP_FRAMES = 4;
+/** From this dash frame on, a buffered attack or parry cuts the dash short. */
+const DASH_CANCEL_FROM = 8;
+/** Share of walking speed a finished dash carries into the next step. */
+const DASH_CARRY = 0.6;
 
 export type AttackResult = 'none' | 'hit' | 'blocked' | 'parried' | 'armored';
 
@@ -42,6 +49,8 @@ export class Fighter {
   kb = 0;
   private kbFrames = 0;
   walkDir: -1 | 0 | 1 = 0;
+  /** Ground speed while walking, standing or guarding: eases in and out instead of snapping. */
+  vel = 0;
 
   // Habit bookkeeping
   trigger: Trigger = 'neutral';
@@ -77,6 +86,7 @@ export class Fighter {
     this.waitLogged = false;
     this.surge = 0;
     this.mirror = false;
+    this.vel = 0;
   }
 
   /** Swap in another power (used by `copy`). */
@@ -134,6 +144,13 @@ export class Fighter {
   enter(state: StateKind): void {
     this.state = state;
     this.frame = 0;
+    if (state !== 'walk' && state !== 'idle' && state !== 'block') this.vel = 0;
+  }
+
+  /** A dash's late frames can be cut into a buffered attack or parry. */
+  private get dashCancel(): boolean {
+    const a = this.buffer?.action;
+    return this.state === 'dash' && this.frame >= DASH_CANCEL_FROM && (a === 'strike' || a === 'heavy' || a === 'sweep' || a === 'parry');
   }
 
   /**
@@ -152,7 +169,11 @@ export class Fighter {
     this.wasActionable = actionable;
 
     if (this.surge > 0) this.surge--;
-    if (actionable) this.think(intent, opp, tick, events);
+    if (this.dashCancel) {
+      this.trigger = 'afterDash';
+      this.readySince = tick;
+      this.think(intent, opp, tick, events);
+    } else if (actionable) this.think(intent, opp, tick, events);
     this.advance(events);
     this.blink(opp, events);
     this.applyKnockback();
@@ -259,15 +280,27 @@ export class Fighter {
   private advance(events: SimEvent[]): void {
     this.frame++;
     switch (this.state) {
-      case 'walk':
-        this.x += this.walkDir * WALK_SPEED * this.stats.walk * (this.surge > 0 ? SURGE.walk : 1) * (this.walkDir === this.facing ? 1 : 0.85);
+      case 'walk': {
+        const top = this.walkSpeed;
+        const target = this.walkDir * top * (this.walkDir === this.facing ? 1 : 0.85);
+        const step = top / WALK_ACCEL_FRAMES;
+        this.vel += Math.max(-step, Math.min(step, target - this.vel));
+        this.x += this.vel;
+        break;
+      }
+      case 'idle':
+      case 'block':
+        this.coast();
         break;
       case 'dash': {
         // Move by the change in eased progress so collisions can stop the dash.
         const ease = (f: number) => { const t = Math.min(1, f / DASH.frames); return 1 - (1 - t) * (1 - t); };
         const dist = DASH.distance * this.stats.dash * (this.dashDir === this.facing ? 1 : 0.85);
         this.x += this.dashDir * dist * (ease(this.frame) - ease(this.frame - 1));
-        if (this.frame >= DASH.frames) this.regain('afterDash');
+        if (this.frame >= DASH.frames) {
+          this.regain('afterDash');
+          this.vel = this.dashDir * this.walkSpeed * DASH_CARRY;
+        }
         break;
       }
       case 'attack': {
@@ -309,6 +342,18 @@ export class Fighter {
       default:
         break;
     }
+  }
+
+  private get walkSpeed(): number {
+    return WALK_SPEED * this.stats.walk * (this.surge > 0 ? SURGE.walk : 1);
+  }
+
+  /** Let walking speed run off over a few frames once the direction is released. */
+  private coast(): void {
+    if (this.vel === 0) return;
+    const step = this.walkSpeed / WALK_STOP_FRAMES;
+    this.vel = Math.abs(this.vel) <= step ? 0 : this.vel - Math.sign(this.vel) * step;
+    this.x += this.vel;
   }
 
   /** `blink`: just before the blow lands, reappear on the opponent's far side. */

@@ -9,12 +9,13 @@ import { isUnlocked, loadProfile, saveProfile, unlockedIds, type Profile } from 
 import { buildArena, LOCATIONS, type Arena, type LocationId } from './render/arena';
 import { ChronoRenderer, LAYER, QUALITY, SHEET_FRAMES, VIEWS } from './render/chrono';
 import { Mannequin } from './render/mannequin';
+import { Impacts } from './render/impact';
 import { POSES, clonePose, predictionPose, targetPose, type Pose } from './render/poses';
 import { CHAR, HOME, LADDER, ROSTER, unlockText, type CharId, type Character } from './roster';
 import { Match } from './sim/match';
 import { NO_INTENT, type Intent, type SimEvent } from './sim/types';
 import { TouchPad } from './ui/touch';
-import { Hud, ROMAN, escapeHtml } from './ui/hud';
+import { Hud, ROMAN, escapeHtml, type StripGroup } from './ui/hud';
 import { loadFile, saveFile, type SaveFile } from './save';
 import type { Material } from './audio/sound';
 import { Lockstep, packIntent } from './net/lockstep';
@@ -95,6 +96,11 @@ export class Game {
   private chrono: ChronoRenderer;
   private arena: Arena;
   private figs: [Mannequin, Mannequin];
+  /** Sparks, sweat and dust thrown off by blows. */
+  private impacts = new Impacts(LAYER.subject);
+  /** Frames left on the knockout close-up, and whose fall it watches. */
+  private koCam = 0;
+  private koWho: 0 | 1 = 1;
   private figChars: [CharId, CharId] = ['subject', 'examiner'];
   private ghostFig: Mannequin;
   private ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -181,6 +187,8 @@ export class Game {
     this.mountFigures();
 
     if (HANDHELD && this.profile.settings.quality === 'auto') this.chrono.setQuality(2);
+    // Auto opens at true 4K only on a big, sharp screen; anyone can pick Ultra (4K) in Settings.
+    else if (this.profile.settings.quality === 'auto' && window.innerWidth * (window.devicePixelRatio || 1) < 2560) this.chrono.setQuality(1);
     this.applySettings();
     this.buildFrontEnd();
     this.featured = this.profile.lastChar;
@@ -202,6 +210,7 @@ export class Game {
     this.figs[1].setLayer(LAYER.examiner);
     this.ghostFig.setLayer(LAYER.ghost);
     for (const f of [...this.figs, this.ghostFig]) this.chrono.scene.add(f.root);
+    if (!this.impacts.points.parent) this.chrono.scene.add(this.impacts.points);
   }
 
   /** Rebuild the two bodies (and the prediction ghost) for the given characters. */
@@ -690,11 +699,20 @@ export class Game {
     this.hud.setObservations(this.model.observations);
     this.hintCount = 0;
     const hints = this.profile.settings.hints;
-    this.hud.hint(!hints ? null : isTouch() ? (this.model.observations < 30 ? 'Left thumb: slide to move · pull down to guard · push twice to dash' : null) : session.kind === 'online' ? 'Your keys: A D move · S guard · J K L attack · Space parry · Shift dash · I power' : session.kind === 'versus'
-      ? 'P1: A D move · S guard · F G H attack · W parry · Q dash · R power   |   P2: ← → move · ↓ guard · , . / attack · ↑ parry · R-Shift dash · ; power'
-      : this.model.observations < 30 ? 'J strike · K heavy · L sweep · S guard · Space parry · Shift dash · I power (when the gold bar is full) · mouse: left strike, right heavy, middle sweep' : null);
+    this.hud.hint(hints && isTouch() && this.model.observations < 30 ? 'Left thumb: slide to move · pull down to guard · push twice to dash' : null);
+    this.hud.setKeys(hints && !isTouch() ? stripFor(session.kind === 'versus' ? 'versus' : 'solo', session.kind === 'online' && !host ? 1 : 0) : null);
     this.match.drainEvents();
     this.onRoundStart(1);
+  }
+
+  /** What a landed blow does to the picture: recoil, sparks, sweat and a camera kick. */
+  private blowFx(who: 0 | 1, x: number, move: string, power: number): void {
+    const away = this.match.fighters[who === 0 ? 1 : 0].facing;
+    const y = move === 'sweep' ? 0.35 : move === 'strike' ? 1.55 : 1.25;
+    this.figs[who].recoil(power);
+    this.impacts.emit('spark', x, y, away, Math.round(10 + power * 16));
+    this.impacts.emit('sweat', x, y + 0.05, away, Math.round(8 + power * 26));
+    this.chrono.punch = Math.max(this.chrono.punch, power * 0.9);
   }
 
   /** The material a fighter's body is made of, for impact sounds. */
@@ -867,6 +885,8 @@ export class Game {
   }
 
   private onRoundStart(round: number): void {
+    this.koCam = 0;
+    this.impacts.clear();
     const title = `Plate ${ROMAN[round] ?? round}`;
     const s = this.session;
     const vs = s ? `${CHAR[s.chars[0]].name}  ·  ${CHAR[s.chars[1]].name}` : '';
@@ -919,6 +939,7 @@ export class Game {
           break;
         case 'hit': {
           const big = e.move === 'heavy' || e.move === 'riposte';
+          this.blowFx(e.who, e.x, e.move, big ? 1 : e.move === 'sweep' ? 0.7 : 0.45);
           this.sound.hit(big ? 1 : e.move === 'sweep' ? 0.6 : 0.3, this.materialOf(e.who));
           this.fx.shake = Math.max(this.fx.shake, big ? 1 : 0.5);
           if (big) {
@@ -929,6 +950,8 @@ export class Game {
           break;
         }
         case 'block':
+          this.impacts.emit('spark', e.x, 1.3, m.fighters[e.who === 0 ? 1 : 0].facing, 8);
+          this.figs[e.who].recoil(0.12);
           this.sound.block();
           this.fx.shake = Math.max(this.fx.shake, 0.25);
           break;
@@ -937,6 +960,8 @@ export class Game {
           this.sound.hit(0.2);
           break;
         case 'parry':
+          this.impacts.emit('spark', e.x, 1.35, m.fighters[e.who === 0 ? 1 : 0].facing, 22);
+          this.chrono.punch = Math.max(this.chrono.punch, 0.5);
           this.sound.parry();
           this.fx.flash = Math.max(this.fx.flash, 0.8);
           if (e.who === 0 || !ai) {
@@ -946,6 +971,7 @@ export class Game {
           if (ai) this.say(e.who === 1 ? 'parried' : 'wasParried', true);
           break;
         case 'knockdown':
+          this.impacts.emit('dust', m.fighters[e.who].x, 0.05, m.fighters[e.who].facing === 1 ? -1 : 1, 40);
           this.sound.hit(0.8, this.materialOf(e.who));
           break;
         case 'meter':
@@ -983,6 +1009,10 @@ export class Game {
           break;
         }
         case 'ko':
+          this.koCam = 110;
+          this.koWho = e.who;
+          this.chrono.punch = 1.3;
+          this.impacts.emit('sweat', m.fighters[e.who].x, 1.5, m.fighters[e.who].facing === 1 ? -1 : 1, 45);
           this.fx.flash = 1;
           this.sound.flash();
           this.decisiveFrame = this.chrono.sheetCount;
@@ -1567,6 +1597,15 @@ export class Game {
       // During hit-stop the figures freeze mid-motion, like a plate.
       if (!m.frozen) fig.chase(pose, stiffness);
       fig.place(f.x, f.facing);
+      fig.setWear(this.mode === 'front' ? 0 : 1 - f.hp / f.maxHp);
+    }
+    this.impacts.update(STEP);
+    if (this.mode !== 'front' && this.session) {
+      const [a, b] = m.fighters;
+      if (this.koCam > 0) {
+        this.koCam--;
+        this.chrono.follow(m.fighters[this.koWho].x, 1.2, true);
+      } else this.chrono.follow((a.x + b.x) / 2, Math.abs(b.x - a.x));
     }
 
     // Swap the portrait subject once the plate has faded to black.
@@ -1672,6 +1711,51 @@ export class Game {
     this.burnNext = false;
     this.snapNext = false;
   }
+}
+
+/** The bottom key guide for one player on the whole keyboard, or two sharing it. */
+function stripFor(layout: 'solo' | 'versus', me: 0 | 1): StripGroup[] {
+  const pause = { caps: ['Esc'], codes: ['Escape', 'KeyP'], does: 'Pause' };
+  if (layout === 'solo') {
+    return [{
+      keys: [
+        { caps: ['A', 'D'], codes: ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'], does: 'Move' },
+        { caps: ['Shift'], codes: ['ShiftLeft', 'ShiftRight'], does: 'Dash · or tap twice' },
+        { caps: ['S'], codes: ['KeyS', 'ArrowDown'], does: 'Guard' },
+        { caps: ['J'], codes: ['KeyJ'], does: 'Strike' },
+        { caps: ['K'], codes: ['KeyK'], does: 'Heavy' },
+        { caps: ['L'], codes: ['KeyL'], does: 'Sweep' },
+        { caps: ['Space'], codes: ['Space'], does: 'Parry' },
+        { caps: ['I'], codes: ['KeyI', 'KeyE'], does: 'Power', power: me },
+        pause,
+      ],
+    }];
+  }
+  return [
+    {
+      label: 'P1',
+      keys: [
+        { caps: ['A', 'D'], codes: ['KeyA', 'KeyD'], does: 'Move' },
+        { caps: ['Q'], codes: ['KeyQ', 'ShiftLeft'], does: 'Dash' },
+        { caps: ['S'], codes: ['KeyS'], does: 'Guard' },
+        { caps: ['F', 'G', 'H'], codes: ['KeyF', 'KeyG', 'KeyH'], does: 'Strike · Heavy · Sweep' },
+        { caps: ['W'], codes: ['KeyW'], does: 'Parry' },
+        { caps: ['R'], codes: ['KeyR', 'KeyE'], does: 'Power', power: 0 },
+      ],
+    },
+    { keys: [pause] },
+    {
+      label: 'P2',
+      keys: [
+        { caps: ['←', '→'], codes: ['ArrowLeft', 'ArrowRight'], does: 'Move' },
+        { caps: ['R-Shift'], codes: ['ShiftRight', 'Numpad0'], does: 'Dash' },
+        { caps: ['↓'], codes: ['ArrowDown'], does: 'Guard' },
+        { caps: [',', '.', '/'], codes: ['Comma', 'Period', 'Slash', 'Numpad1', 'Numpad2', 'Numpad3'], does: 'Strike · Heavy · Sweep' },
+        { caps: ['↑'], codes: ['ArrowUp'], does: 'Parry' },
+        { caps: [';'], codes: ['Semicolon', 'Quote', 'Numpad4'], does: 'Power', power: 1 },
+      ],
+    },
+  ];
 }
 
 /** A photographed place that is home to neither fighter, so a power has somewhere to drag the fight. */

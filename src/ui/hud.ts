@@ -9,6 +9,20 @@ export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
+/** One entry on the control strip: the keycaps shown, the key codes that light them, and what they do. */
+export interface StripKey {
+  caps: string[];
+  codes: string[];
+  does: string;
+  /** Lights up when this fighter's power meter is full. */
+  power?: 0 | 1;
+}
+
+export interface StripGroup {
+  label?: string;
+  keys: StripKey[];
+}
+
 export interface CaptionOpts {
   speaker?: string;
   fig?: number;
@@ -34,6 +48,8 @@ export class Hud {
   private bannerEl = $('banner');
   private stampEl = $('stamp');
   private hintEl = $('hint');
+  private stripEl = $('keystrip');
+  private stripOn = false;
   private captionTimer = 0;
   private bannerTimer = 0;
   private lastHp = [100, 100];
@@ -43,6 +59,9 @@ export class Hud {
   private lastSecond = -1;
 
   constructor() {
+    window.addEventListener('keydown', (e) => { if (!e.repeat) this.pressKey(e.code, true); });
+    window.addEventListener('keyup', (e) => this.pressKey(e.code, false));
+    window.addEventListener('blur', () => this.stripEl.querySelectorAll('.on').forEach((el) => el.classList.remove('on')));
     const ticks = $('watch-ticks');
     for (let i = 0; i < 60; i += 5) {
       const a = (i / 60) * Math.PI * 2;
@@ -72,6 +91,53 @@ export class Hud {
 
   show(v: boolean): void {
     this.root.classList.toggle('hidden', !v);
+    const strip = v && this.stripOn;
+    this.stripEl.classList.toggle('hidden', !strip);
+    document.body.classList.toggle('strip', strip);
+  }
+
+  /** The always-visible key guide along the bottom of the fight; null hides it. */
+  setKeys(groups: StripGroup[] | null): void {
+    this.stripOn = !!groups;
+    this.stripEl.replaceChildren();
+    for (const g of groups ?? []) {
+      const box = document.createElement('div');
+      box.className = 'ks-group';
+      if (g.label) {
+        const l = document.createElement('span');
+        l.className = 'ks-label';
+        l.textContent = g.label;
+        box.appendChild(l);
+      }
+      for (const k of g.keys) {
+        const item = document.createElement('span');
+        item.className = 'ks-key';
+        item.dataset.codes = ` ${k.codes.join(' ')} `;
+        if (k.power !== undefined) item.dataset.power = String(k.power);
+        for (const c of k.caps) {
+          const cap = document.createElement('kbd');
+          cap.textContent = c;
+          item.appendChild(cap);
+        }
+        const d = document.createElement('span');
+        d.className = 'ks-does';
+        d.textContent = k.does;
+        item.appendChild(d);
+        box.appendChild(item);
+      }
+      this.stripEl.appendChild(box);
+    }
+    const shown = !this.root.classList.contains('hidden');
+    this.stripEl.classList.toggle('hidden', !(shown && this.stripOn));
+    document.body.classList.toggle('strip', shown && this.stripOn);
+  }
+
+  /** Light the strip entry for a key while it is held. */
+  private pressKey(code: string, down: boolean): void {
+    if (!this.stripOn) return;
+    for (const el of this.stripEl.querySelectorAll<HTMLElement>('.ks-key')) {
+      if (el.dataset.codes?.includes(` ${code} `)) el.classList.toggle('on', down);
+    }
   }
 
   setWins(w: [number, number]): void {
@@ -112,6 +178,7 @@ export class Hud {
   setMeter(i: 0 | 1, meter: number): void {
     this.power[i].style.transform = `scaleX(${Math.min(1, meter / 100)})`;
     this.power[i].parentElement!.classList.toggle('full', meter >= 100);
+    this.stripEl.querySelector(`[data-power="${i}"]`)?.classList.toggle('ready', meter >= 100);
   }
 
   resetHp(): void {
